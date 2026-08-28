@@ -23,6 +23,7 @@ export default defineEventHandler(async (event) => {
     .insert(productos)
     .values({
       nombre: datos.nombre,
+      descripcion: datos.descripcion ?? null,
       emoji: datos.emoji ?? null,
       precio: datos.precio,
       categoria: datos.categoria ?? null,

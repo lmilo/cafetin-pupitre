@@ -30,8 +30,18 @@ const emoji = z
   .transform((v) => (v === '' ? null : v))
   .nullable()
 
+const textoOpcional = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => (v === '' ? null : v))
+    .nullable()
+
 export const productoEntrada = z.object({
   nombre: z.string().trim().min(1, 'El producto necesita un nombre').max(80, 'Nombre muy largo'),
+  /** Las variantes: "Ranchero, maíz con tocineta o hawaiano". */
+  descripcion: textoOpcional(200).optional(),
   emoji: emoji.optional(),
   precio: z
     .number()
@@ -44,6 +54,12 @@ export const productoEntrada = z.object({
 })
 
 export type ProductoEntrada = z.infer<typeof productoEntrada>
+
+export const categoriaEntrada = z.object({
+  nombre: z.string().trim().min(1, 'La categoría necesita un nombre').max(40),
+  descripcion: textoOpcional(300).optional(),
+  orden: z.number().int().min(0).max(9999).optional()
+})
 
 export const reordenarEntrada = z.object({
   // El orden llega completo y no como pares sueltos: reordenar es una sola

@@ -21,6 +21,7 @@ export default defineEventHandler(async (event) => {
     .update(productos)
     .set({
       ...(datos.nombre !== undefined && { nombre: datos.nombre }),
+      ...(datos.descripcion !== undefined && { descripcion: datos.descripcion }),
       ...(datos.emoji !== undefined && { emoji: datos.emoji }),
       ...(datos.precio !== undefined && { precio: datos.precio }),
       ...(datos.categoria !== undefined && { categoria: datos.categoria }),

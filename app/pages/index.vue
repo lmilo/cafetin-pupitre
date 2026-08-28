@@ -11,36 +11,12 @@ import { mensajeError } from '~/utils/errores'
  * entero deja de existir.
  */
 
-interface ProductoMenu {
-  id: number
-  nombre: string
-  emoji: string | null
-  precio: number
-  categoria: string | null
-}
-
 const { data: menu } = await useFetch('/api/publico/menu')
 
 const carrito = useCarrito()
 onMounted(carrito.hidratar)
 
 useHead({ title: 'Menú' })
-
-/**
- * Agrupado por categoria, conservando el orden que Mara le dio a los productos.
- * Las categorias aparecen en el orden en que aparece su primer producto: asi
- * "lo que mas vendo" queda arriba sin tener que ordenar categorias aparte.
- */
-const porCategoria = computed(() => {
-  const grupos = new Map<string, ProductoMenu[]>()
-  for (const p of menu.value?.productos ?? []) {
-    const clave = p.categoria || 'Otros'
-    const lista = grupos.get(clave)
-    if (lista) lista.push(p)
-    else grupos.set(clave, [p])
-  }
-  return [...grupos.entries()]
-})
 
 const enviando = ref(false)
 const error = ref('')
@@ -81,16 +57,21 @@ async function confirmar() {
     </header>
 
     <p
-      v-if="!menu?.productos.length"
+      v-if="!menu?.menu?.length"
       class="clay rounded-(--radius-lg) border border-line/60 bg-surface p-8 text-center text-sm text-ink-muted"
     >
       El menú está vacío por ahora.
     </p>
 
-    <div v-for="[categoria, productos] in porCategoria" :key="categoria" class="mb-7">
-      <h2 class="mb-2.5 px-1 text-xs font-bold tracking-wide text-ink-muted uppercase">
-        {{ categoria }}
+    <div v-for="grupo in menu?.menu ?? []" :key="grupo.nombre" class="mb-7">
+      <h2 class="px-1 text-xs font-bold tracking-wide text-ink-muted uppercase">
+        {{ grupo.nombre }}
       </h2>
+      <!-- La nota de la categoría va antes de la ficha y en plano: es algo que
+           se lee para decidir, no un objeto que se toque. -->
+      <p v-if="grupo.descripcion" class="mt-1 px-1 text-xs text-ink-subtle">
+        {{ grupo.descripcion }}
+      </p>
 
       <!--
         La ficha de arcilla es la lista entera, no cada producto.
@@ -100,9 +81,9 @@ async function confirmar() {
         que se toca tiene volumen, y aqui el objeto es la lista; las filas de
         dentro se quedan planas.
       -->
-      <ul class="clay divide-y divide-line/60 overflow-hidden rounded-(--radius-lg) border border-line/60 bg-surface">
+      <ul class="clay mt-2.5 divide-y divide-line/60 overflow-hidden rounded-(--radius-lg) border border-line/60 bg-surface">
         <li
-          v-for="p in productos"
+          v-for="p in grupo.productos"
           :key="p.id"
           class="flex items-center gap-3.5 px-4 py-3"
           :class="carrito.cantidadDe(p.id) > 0 && 'bg-primary-subtle/35'"
@@ -112,7 +93,11 @@ async function confirmar() {
           </span>
 
           <div class="min-w-0 flex-1">
-            <p class="truncate text-sm font-semibold">{{ p.nombre }}</p>
+            <p class="text-sm font-semibold">{{ p.nombre }}</p>
+            <!-- Las variantes se envuelven en vez de truncarse: son justo lo que
+                 hace falta para elegir, y cortarlas deja al cliente sin saber
+                 que hay panzerotti hawaiano. -->
+            <p v-if="p.descripcion" class="text-xs text-ink-subtle">{{ p.descripcion }}</p>
             <p class="tabular text-sm text-ink-muted">{{ formatoMoneda(p.precio) }}</p>
           </div>
 

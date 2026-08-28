@@ -60,6 +60,15 @@ export const productos = pgTable(
      * arcilla, carga instantaneo y se elige con el teclado.
      */
     emoji: varchar('emoji', { length: 8 }),
+    /**
+     * Las variantes, no un eslogan.
+     *
+     * "Panzerottis" y aparte "ranchero, maiz tocineta, hawaiano". Meterlas en el
+     * nombre las condena a desaparecer: la fila del menu trunca el nombre para
+     * que la reticula no se rompa en un movil, y lo primero que se corta es
+     * justo lo que el cliente necesita para elegir.
+     */
+    descripcion: varchar('descripcion', { length: 200 }),
     /** Pesos enteros. Colombia no usa centavos y guardarlos invita a errores. */
     precio: integer('precio').notNull(),
     categoria: varchar('categoria', { length: 40 }),
@@ -80,6 +89,29 @@ export const productos = pgTable(
     index('productos_activo_orden_idx').on(t.activo, t.orden)
   ]
 )
+
+/**
+ * Metadatos opcionales de una categoria.
+ *
+ * Las categorias siguen viviendo como texto en `productos.categoria` y se crean
+ * solas al escribirlas: esta tabla no las gobierna, solo les cuelga lo que un
+ * texto suelto no puede guardar —una nota para el cliente y un orden propio—.
+ *
+ * Additiva a proposito. Una categoria sin fila aqui sigue funcionando igual que
+ * antes, que es como funcionaban todas hasta ahora.
+ *
+ * El precio de esa simplicidad: si se renombra una categoria en los productos,
+ * su fila de metadatos queda huerfana en silencio. Con cuatro categorias
+ * estables es un riesgo aceptable; el dia que dejen de serlo, esto pasa a ser
+ * una llave foranea.
+ */
+export const categorias = pgTable('categorias', {
+  id: serial('id').primaryKey(),
+  nombre: varchar('nombre', { length: 40 }).notNull().unique(),
+  /** Nota que el cliente lee bajo el titulo de la categoria. */
+  descripcion: text('descripcion'),
+  orden: integer('orden').notNull().default(0)
+})
 
 /* ─────────────────────────── Pedidos ─────────────────────────── */
 
@@ -217,6 +249,7 @@ export const productosRelaciones = relations(productos, ({ many }) => ({
 
 /* ─────────────────────────── Tipos ─────────────────────────── */
 
+export type Categoria = typeof categorias.$inferSelect
 export type Producto = typeof productos.$inferSelect
 export type ProductoNuevo = typeof productos.$inferInsert
 export type Pedido = typeof pedidos.$inferSelect

@@ -8,6 +8,7 @@ useHead({ title: 'Menú' })
 interface Producto {
   id: number
   nombre: string
+  descripcion: string | null
   emoji: string | null
   precio: number
   categoria: string | null
@@ -15,19 +16,65 @@ interface Producto {
   activo: boolean
 }
 
+interface Categoria {
+  id: number
+  nombre: string
+  descripcion: string | null
+  orden: number
+}
+
 const { data: productos, refresh } = await useFetch<Producto[]>('/api/productos')
+const { data: cats, refresh: refrescarCats } = await useFetch<Categoria[]>('/api/categorias')
+
+/**
+ * Nota y orden por categoría.
+ *
+ * Se edita aquí y no en cada producto porque es un dato de la categoría, no de
+ * cada cosa que hay dentro: escribir "puedes elegirla en agua o aguapanela"
+ * cinco veces, una por bebida caliente, sería repetir lo mismo cinco veces y
+ * dejar cinco sitios donde se puede desincronizar.
+ */
+const catAbierta = ref<string | null>(null)
+const catForm = reactive({ descripcion: '', orden: 0 })
+
+function abrirCategoria(c: Categoria) {
+  catAbierta.value = c.nombre
+  catForm.descripcion = c.descripcion ?? ''
+  // Las que aún no tienen fila llegan con un orden centinela enorme: mostrarlo
+  // sería ruido, así que se ofrece el final de la lista.
+  catForm.orden = c.orden > 9999 ? (cats.value?.length ?? 0) : c.orden
+}
+
+async function guardarCategoria() {
+  if (!catAbierta.value) return
+  error.value = ''
+  try {
+    await $fetch('/api/categorias', {
+      method: 'PUT',
+      body: {
+        nombre: catAbierta.value,
+        descripcion: catForm.descripcion,
+        orden: catForm.orden
+      }
+    })
+    await refrescarCats()
+    catAbierta.value = null
+  } catch (e) {
+    error.value = mensajeError(e)
+  }
+}
 
 const error = ref('')
 const trabajando = ref(false)
 const editando = ref<Producto | null>(null)
 const creando = ref(false)
 
-const formulario = reactive({ nombre: '', emoji: '', precio: '', categoria: '' })
+const formulario = reactive({ nombre: '', descripcion: '', emoji: '', precio: '', categoria: '' })
 
 function abrirNuevo() {
   creando.value = true
   editando.value = null
-  Object.assign(formulario, { nombre: '', emoji: '', precio: '', categoria: '' })
+  Object.assign(formulario, { nombre: '', descripcion: '', emoji: '', precio: '', categoria: '' })
 }
 
 function abrirEdicion(p: Producto) {
@@ -35,6 +82,7 @@ function abrirEdicion(p: Producto) {
   creando.value = false
   Object.assign(formulario, {
     nombre: p.nombre,
+    descripcion: p.descripcion ?? '',
     emoji: p.emoji ?? '',
     precio: String(p.precio),
     categoria: p.categoria ?? ''
@@ -53,6 +101,7 @@ async function guardar() {
   error.value = ''
   const cuerpo = {
     nombre: formulario.nombre,
+    descripcion: formulario.descripcion,
     emoji: formulario.emoji || null,
     // El campo es de texto para poder escribir "3.000" o "3000"; al servidor va
     // un entero, que es lo unico que el esquema acepta.
@@ -158,6 +207,20 @@ async function mover(indice: number, direccion: -1 | 1) {
           </div>
         </div>
 
+        <div class="grid gap-1.5">
+          <label for="descripcion" class="text-xs font-semibold text-ink-muted">
+            Variantes <span class="font-normal text-ink-subtle">(opcional)</span>
+          </label>
+          <UiEntrada
+            id="descripcion"
+            v-model="formulario.descripcion"
+            placeholder="Ranchero, maíz con tocineta o hawaiano"
+          />
+          <p class="text-2xs text-ink-subtle">
+            Los sabores o presentaciones. Se ven bajo el nombre, en letra pequeña.
+          </p>
+        </div>
+
         <div class="grid grid-cols-2 gap-3">
           <div class="grid gap-1.5">
             <label for="precio" class="text-xs font-semibold text-ink-muted">Precio</label>
@@ -174,6 +237,45 @@ async function mover(indice: number, direccion: -1 | 1) {
           <UiBoton type="submit" class="flex-1" :cargando="trabajando">Guardar</UiBoton>
         </div>
       </form>
+    </UiTarjeta>
+
+    <!-- ───────── Categorías ───────── -->
+    <UiTarjeta titulo="Categorías" sin-relleno class="mb-5">
+      <ul class="divide-y divide-line/60">
+        <li v-for="c in cats ?? []" :key="c.nombre" class="px-5 py-3">
+          <div class="flex items-center gap-3">
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-semibold">{{ c.nombre }}</p>
+              <p v-if="c.descripcion" class="text-xs text-ink-subtle">{{ c.descripcion }}</p>
+              <p v-else class="text-xs text-ink-subtle">Sin nota</p>
+            </div>
+            <UiBoton variante="fantasma" tamano="sm" @click="abrirCategoria(c)">Editar</UiBoton>
+          </div>
+
+          <div v-if="catAbierta === c.nombre" class="mt-3 grid gap-3">
+            <div class="grid gap-1.5">
+              <label class="text-xs font-semibold text-ink-muted">
+                Nota para el cliente <span class="font-normal text-ink-subtle">(opcional)</span>
+              </label>
+              <UiEntrada
+                v-model="catForm.descripcion"
+                placeholder="Puedes elegir tu bebida en agua o en aguapanela: valen lo mismo."
+              />
+            </div>
+            <div class="grid gap-1.5">
+              <label class="text-xs font-semibold text-ink-muted">Orden en el menú</label>
+              <UiEntrada v-model.number="catForm.orden" type="number" min="0" />
+            </div>
+            <div class="flex gap-2">
+              <UiBoton variante="fantasma" tamano="sm" @click="catAbierta = null">Cancelar</UiBoton>
+              <UiBoton tamano="sm" class="flex-1" @click="guardarCategoria">Guardar</UiBoton>
+            </div>
+          </div>
+        </li>
+        <li v-if="!cats?.length" class="px-5 py-6 text-center text-sm text-ink-muted">
+          Aún no hay categorías. Se crean solas al escribirlas en un producto.
+        </li>
+      </ul>
     </UiTarjeta>
 
     <!-- ───────── Lista ───────── -->
@@ -213,6 +315,9 @@ async function mover(indice: number, direccion: -1 | 1) {
           <p class="truncate text-sm font-semibold">
             {{ p.nombre }}
             <span v-if="!p.activo" class="text-2xs font-normal text-ink-subtle">(fuera del menú)</span>
+          </p>
+          <p v-if="p.descripcion" class="truncate text-xs text-ink-subtle">
+            {{ p.descripcion }}
           </p>
           <p class="tabular text-xs text-ink-muted">
             {{ formatoMoneda(p.precio) }}

@@ -1,6 +1,14 @@
 CREATE TYPE "public"."estado_pedido" AS ENUM('pendiente', 'reportada', 'verificada', 'anulada');--> statement-breakpoint
 CREATE TYPE "public"."metodo_pago" AS ENUM('efectivo', 'transferencia');--> statement-breakpoint
 CREATE TYPE "public"."origen_pedido" AS ENUM('autoservicio', 'mostrador');--> statement-breakpoint
+CREATE TABLE "categorias" (
+	"id" serial PRIMARY KEY NOT NULL,
+	"nombre" varchar(40) NOT NULL,
+	"descripcion" text,
+	"orden" integer DEFAULT 0 NOT NULL,
+	CONSTRAINT "categorias_nombre_unique" UNIQUE("nombre")
+);
+--> statement-breakpoint
 CREATE TABLE "config" (
 	"id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
 	"nombre_vendedora" varchar(60) DEFAULT 'Mara' NOT NULL,
@@ -42,6 +50,7 @@ CREATE TABLE "productos" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"nombre" varchar(80) NOT NULL,
 	"emoji" varchar(8),
+	"descripcion" varchar(200),
 	"precio" integer NOT NULL,
 	"categoria" varchar(40),
 	"orden" integer DEFAULT 0 NOT NULL,
