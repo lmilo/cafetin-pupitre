@@ -1,0 +1,24 @@
+# Postgres local para desarrollo y para la suite de integracion.
+# En produccion la base vive en Neon: la de Render en plan gratuito expira a los
+# 30 dias y se borra.
+services:
+  db:
+    container_name: cafetin-pupitre-postgres
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: cafetin-pupitre
+      POSTGRES_PASSWORD: cafetin-pupitre
+      POSTGRES_DB: cafetin-pupitre
+    ports:
+      # 5440 y no 5432: en esta maquina ya hay Postgres de otros proyectos en
+      # 5433, 5435, 5436, 5437 y 5439.
+      - '5440:5432'
+    volumes:
+      - datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U cafetin_pupitre']
+      interval: 5s
+      retries: 10
+
+volumes:
+  datos:

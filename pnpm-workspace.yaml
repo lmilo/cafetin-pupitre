@@ -1,0 +1,7 @@
+# pnpm 11 dejo de leer la clave `pnpm` de package.json: los ajustes viven aqui.
+#
+# esbuild necesita su script de instalacion para dejar el binario en su sitio;
+# sin esta autorizacion pnpm lo salta y termina con codigo 1, que rompe
+# cualquier script que antes haga una comprobacion de dependencias.
+allowBuilds:
+  esbuild: true

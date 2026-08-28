@@ -1,0 +1,36 @@
+# `pnpm build`, NO `pnpm generate`. Con el preset netlify, `generate` fuerza un
+# prerender total y no empaqueta ninguna funcion: los endpoints de pedidos se
+# quedarian sin servidor y el sistema seria un menu de solo lectura.
+[build]
+  command = "pnpm build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+  # Corepack deja que pnpm salga de `packageManager` en package.json en vez de
+  # instalarse a mano con una version que puede no coincidir.
+  NPM_FLAGS = "--version"
+
+# Las cabeceras no van en el codigo: aqui aplican a todo lo que sirve Netlify,
+# incluidos los assets estaticos.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "SAMEORIGIN"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), interest-cohort=()"
+
+# Los assets llevan hash en la URL: se pueden cachear para siempre sin miedo a
+# servir una version vieja.
+[[headers]]
+  for = "/_nuxt/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# El panel de Mara no lo indexa nadie y no se cachea: siempre lee estado fresco.
+[[headers]]
+  for = "/panel/*"
+  [headers.values]
+    Cache-Control = "private, no-store"
+    X-Robots-Tag = "noindex, nofollow"
