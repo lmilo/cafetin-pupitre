@@ -12,7 +12,8 @@ const formulario = reactive({
   nombreVendedora: config.value?.nombreVendedora ?? '',
   celularNequi: config.value?.celularNequi ?? '',
   instruccionEfectivo: config.value?.instruccionEfectivo ?? '',
-  mensajePlantilla: config.value?.mensajePlantilla ?? ''
+  mensajePlantilla: config.value?.mensajePlantilla ?? '',
+  permiteCredito: config.value?.permiteCredito ?? true
 })
 
 const guardando = ref(false)
@@ -117,6 +118,24 @@ function imprimir() {
                 Lo que ve quien paga en efectivo mientras estás en clase.
               </p>
             </div>
+
+            <!-- Fiar es un juicio sobre una persona, y en autoservicio ella no
+                 está para hacerlo. El interruptor existe para el día en que
+                 alguien abuse. -->
+            <label class="flex cursor-pointer items-start gap-3">
+              <input
+                v-model="formulario.permiteCredito"
+                type="checkbox"
+                class="clay-hundido mt-0.5 size-5 shrink-0 rounded-(--radius-sm) accent-primary"
+              >
+              <span>
+                <span class="text-xs font-semibold">Dejar fiar desde el QR</span>
+                <span class="mt-0.5 block text-2xs text-ink-subtle">
+                  Cuando está apagado, solo puedes fiar tú desde Vender. Con el QR abierto,
+                  cualquiera puede llevarse algo fiado escribiendo un nombre.
+                </span>
+              </span>
+            </label>
 
             <div class="grid gap-1.5">
               <label for="plantilla" class="text-xs font-semibold text-ink-muted">

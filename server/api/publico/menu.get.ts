@@ -31,7 +31,8 @@ export default defineEventHandler(async () => {
       .select({
         nombreVendedora: config.nombreVendedora,
         celularNequi: config.celularNequi,
-        instruccionEfectivo: config.instruccionEfectivo
+        instruccionEfectivo: config.instruccionEfectivo,
+        permiteCredito: config.permiteCredito
       })
       .from(config)
       .limit(1)
@@ -79,7 +80,9 @@ export default defineEventHandler(async () => {
     vendedora: ajustes ?? {
       nombreVendedora: 'la vendedora',
       celularNequi: '',
-      instruccionEfectivo: ''
+      instruccionEfectivo: '',
+      // Sin configuración no se fía: es lo seguro por defecto.
+      permiteCredito: false
     }
   }
 })

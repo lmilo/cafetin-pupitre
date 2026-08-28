@@ -131,6 +131,17 @@ const maxGanancia = computed(() =>
         :anterior="stats?.resumen.ticketPromedioAnterior"
       />
       <PanelKpi
+        v-if="(stats?.resumen.porCobrar.n ?? 0) > 0"
+        etiqueta="Te deben"
+        :valor="formatoMoneda(stats!.resumen.porCobrar.monto)"
+        acento="aviso"
+      >
+        <p class="mt-1 text-xs text-ink-subtle">
+          {{ stats!.resumen.porCobrar.n }} sin cobrar · en caja
+          {{ formatoMoneda(stats!.resumen.cobrado) }}
+        </p>
+      </PanelKpi>
+      <PanelKpi
         etiqueta="Ganancia"
         :valor="formatoMoneda(stats?.ganancia.ganancia ?? 0)"
         :actual="stats?.ganancia.ganancia"
@@ -237,6 +248,17 @@ const maxGanancia = computed(() =>
 
       <p v-else-if="stats?.ganancia.cobertura === null" class="mt-4 text-xs text-ink-subtle">
         Todavía no hay ventas en este rango.
+      </p>
+
+      <!-- La ganancia incluye los fiados: el producto salió y el costo ya se
+           pagó, así que dejarlos fuera ignoraría ventas reales. Pero esa parte
+           todavía no está en la caja, y eso hay que decirlo aquí. -->
+      <p
+        v-if="(stats?.resumen.porCobrar.monto ?? 0) > 0"
+        class="mt-4 text-2xs text-warning-subtle-fg"
+      >
+        Incluye {{ formatoMoneda(stats!.resumen.porCobrar.monto) }} en fiados que todavía no te han
+        pagado.
       </p>
 
       <p class="mt-4 text-2xs text-ink-subtle">

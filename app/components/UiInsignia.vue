@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { CLASE_ESTADO, ETIQUETA_ESTADO, type EstadoPedido } from '~~/shared/pedido'
+import {
+  CLASE_ESTADO,
+  esDeuda,
+  etiquetaEstado,
+  type EstadoPedido,
+  type MetodoPago
+} from '~~/shared/pedido'
 
 /**
  * El estado del pedido, siempre con su etiqueta escrita.
@@ -8,7 +14,11 @@ import { CLASE_ESTADO, ETIQUETA_ESTADO, type EstadoPedido } from '~~/shared/pedi
  * de "Anulada" leyendo, no adivinando el matiz. Los cuatro pares de color estan
  * verificados a 4.5:1 en `verificar-paleta`.
  */
-defineProps<{ estado: EstadoPedido }>()
+const { estado, metodoPago = null } = defineProps<{
+  estado: EstadoPedido
+  /** Con `credito`, "reportada" significa por cobrar, no por verificar. */
+  metodoPago?: MetodoPago | null
+}>()
 </script>
 
 <template>
@@ -16,6 +26,6 @@ defineProps<{ estado: EstadoPedido }>()
     class="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-2xs font-bold whitespace-nowrap"
     :class="CLASE_ESTADO[estado]"
   >
-    {{ ETIQUETA_ESTADO[estado] }}
+    {{ etiquetaEstado(estado, metodoPago) }}
   </span>
 </template>

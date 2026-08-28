@@ -29,6 +29,36 @@ const { data: pedido, error: errorCarga, refresh } = await useFetch(
 useHead({ title: () => `Pedido ${codigoLegible(codigo.value)}` })
 
 const metodo = ref<MetodoPago | null>(pedido.value?.metodoPago ?? null)
+const deudorNombre = ref(pedido.value?.deudorNombre ?? '')
+
+/** Dos palabras: sin apellido la deuda no se puede cobrar. */
+const nombreCompleto = computed(
+  () => deudorNombre.value.trim().split(/\s+/).filter(Boolean).length >= 2
+)
+
+interface OpcionPago {
+  valor: MetodoPago
+  emoji: string
+  etiqueta: string
+}
+
+const OPCIONES = computed<OpcionPago[]>(() => {
+  const base: OpcionPago[] = [
+    { valor: 'transferencia', emoji: '📱', etiqueta: 'Transferencia' },
+    { valor: 'efectivo', emoji: '💵', etiqueta: 'Efectivo' }
+  ]
+  // Fiar se puede apagar desde Ajustes: en autoservicio la vendedora no está
+  // para decidir en quién confía.
+  if (pedido.value?.vendedora.permiteCredito) {
+    base.push({ valor: 'credito', emoji: '🤝', etiqueta: 'Fiado' })
+  }
+  return base
+})
+
+const listoParaReportar = computed(() => {
+  if (!metodo.value) return false
+  return metodo.value === 'credito' ? nombreCompleto.value : true
+})
 const enviando = ref(false)
 const error = ref('')
 const copiado = ref<'numero' | 'monto' | null>(null)
@@ -57,7 +87,10 @@ async function reportar() {
   try {
     await $fetch(`/api/publico/pedidos/${codigo.value}/reportar`, {
       method: 'POST',
-      body: { metodoPago: metodo.value }
+      body: {
+        metodoPago: metodo.value,
+        deudorNombre: metodo.value === 'credito' ? deudorNombre.value.trim() : null
+      }
     })
     await refresh()
   } catch (e) {
@@ -113,13 +146,20 @@ async function reportar() {
       <!-- ───────── Ya lo reporto: solo queda avisar ───────── -->
       <template v-if="reportado || cerrado">
         <UiTarjeta class="mb-4 text-center">
-          <p class="text-4xl" aria-hidden="true">{{ cerrado ? '✅' : '🎉' }}</p>
+          <p class="text-4xl" aria-hidden="true">
+            {{ cerrado ? '✅' : pedido.metodoPago === 'credito' ? '🤝' : '🎉' }}
+          </p>
           <p class="mt-3 font-bold">
-            {{ cerrado ? '¡Listo, ya quedó confirmado!' : '¡Listo!' }}
+            <template v-if="cerrado">¡Listo, ya quedó confirmado!</template>
+            <template v-else-if="pedido.metodoPago === 'credito'">Queda anotado</template>
+            <template v-else>¡Listo!</template>
           </p>
           <p class="mt-1.5 text-sm text-ink-muted">
             <template v-if="cerrado">
               {{ pedido.vendedora.nombreVendedora }} ya revisó este pedido.
+            </template>
+            <template v-else-if="pedido.metodoPago === 'credito'">
+              Avísale a {{ pedido.vendedora.nombreVendedora }} y no olvides pagarle.
             </template>
             <template v-else>
               Avísale a {{ pedido.vendedora.nombreVendedora }} para que lo confirme.
@@ -170,12 +210,9 @@ async function reportar() {
              Es la gramática del material: lo que ya se eligió está apretado
              contra la mesa y lo que sigue disponible sigue en relieve. Se
              distingue de reojo, sin tener que comparar dos tonos pastel. -->
-        <div class="mb-5 grid grid-cols-2 gap-3">
+        <div class="mb-5 grid gap-3" :class="OPCIONES.length === 3 ? 'grid-cols-3' : 'grid-cols-2'">
           <button
-            v-for="op in [
-              { valor: 'transferencia' as const, emoji: '📱', etiqueta: 'Transferencia' },
-              { valor: 'efectivo' as const, emoji: '💵', etiqueta: 'Efectivo' }
-            ]"
+            v-for="op in OPCIONES"
             :key="op.valor"
             type="button"
             class="pressable flex flex-col items-center gap-1.5 rounded-(--radius-lg) border-2 px-4 py-5"
@@ -231,6 +268,42 @@ async function reportar() {
             </p>
           </UiTarjeta>
 
+          <!-- Fiado: el nombre completo es lo único que hace la deuda cobrable,
+               y este es el único momento en que se puede pedir. Después la deuda
+               ya está y la persona no. -->
+          <UiTarjeta v-else-if="metodo === 'credito'" class="mb-5">
+            <p class="text-xs font-semibold tracking-wide text-ink-muted uppercase">
+              Te lo llevas fiado
+            </p>
+            <p class="mt-2 text-sm">
+              {{ pedido.vendedora.nombreVendedora }} va a anotar que le debes
+              <span class="tabular font-bold">{{ formatoMoneda(pedido.total) }}</span
+              >.
+            </p>
+
+            <div class="mt-4 grid gap-1.5">
+              <label for="deudor" class="text-xs font-semibold text-ink-muted">
+                Tu nombre y apellido
+              </label>
+              <UiEntrada
+                id="deudor"
+                v-model="deudorNombre"
+                placeholder="Juan Pérez"
+                autocomplete="name"
+                :invalido="deudorNombre.trim().length > 0 && !nombreCompleto"
+              />
+              <p
+                v-if="deudorNombre.trim().length > 0 && !nombreCompleto"
+                class="text-2xs text-danger"
+              >
+                Pon nombre y apellido, para que sepa quién eres.
+              </p>
+              <p v-else class="text-2xs text-ink-subtle">
+                Sin apellido no puede saber quién le debe.
+              </p>
+            </div>
+          </UiTarjeta>
+
           <UiTarjeta v-else-if="metodo === 'efectivo'" class="mb-5">
             <p class="text-xs font-semibold tracking-wide text-ink-muted uppercase">
               Deja la plata
@@ -255,11 +328,11 @@ async function reportar() {
         <UiBoton
           tamano="lg"
           class="w-full"
-          :disabled="!metodo"
+          :disabled="!listoParaReportar"
           :cargando="enviando"
           @click="reportar"
         >
-          Ya pagué
+          {{ metodo === 'credito' ? 'Anotar el fiado' : 'Ya pagué' }}
         </UiBoton>
 
         <p class="mt-3 px-2 text-center text-xs text-ink-subtle">

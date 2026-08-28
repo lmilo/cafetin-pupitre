@@ -15,6 +15,7 @@ export default defineEventHandler(async (event) => {
       nombreVendedora: 'Mara',
       celularNequi: '',
       instruccionEfectivo: 'Deja la plata en la cajita de las monedas.',
+      permiteCredito: true,
       mensajePlantilla: PLANTILLA_POR_DEFECTO,
       actualizadoEn: new Date()
     }

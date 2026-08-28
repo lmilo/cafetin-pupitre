@@ -14,7 +14,26 @@
 
 export const ESTADOS = ['pendiente', 'reportada', 'verificada', 'anulada'] as const
 export const ORIGENES = ['autoservicio', 'mostrador'] as const
-export const METODOS_PAGO = ['efectivo', 'transferencia'] as const
+export const METODOS_PAGO = ['efectivo', 'transferencia', 'credito'] as const
+
+/**
+ * El fiado no es plata que llego: es plata que le deben.
+ *
+ * De ahi que no sea un tercer metodo cualquiera. Un pedido fiado si es una
+ * venta —el producto salio y el costo ya se pago— pero NO es dinero en la mano,
+ * y mezclarlos le diria que tiene una plata que no tiene. Es el mismo error que
+ * contar carritos abandonados como ingresos, y aqui duele mas: nadie planea
+ * gastos con un carrito abandonado, y con la caja del dia si.
+ *
+ * Vive en `reportada` como todo lo que espera confirmacion, pero lo que Mara
+ * tiene que hacer es distinto: al Nequi lo verifica mirando el celular, al fiado
+ * lo cobra buscando a una persona.
+ */
+export const METODOS_QUE_SON_DEUDA: readonly MetodoPago[] = ['credito']
+
+export function esDeuda(metodo: MetodoPago | null | undefined): boolean {
+  return metodo != null && METODOS_QUE_SON_DEUDA.includes(metodo)
+}
 
 export type EstadoPedido = (typeof ESTADOS)[number]
 export type OrigenPedido = (typeof ORIGENES)[number]
@@ -87,5 +106,19 @@ export const ETIQUETA_ORIGEN: Record<OrigenPedido, string> = {
 
 export const ETIQUETA_METODO: Record<MetodoPago, string> = {
   efectivo: 'Efectivo',
-  transferencia: 'Transferencia'
+  transferencia: 'Transferencia',
+  credito: 'Fiado'
+}
+
+/**
+ * La etiqueta del estado depende del metodo cuando esta `reportada`.
+ *
+ * "Por verificar" y "Por cobrar" son dos trabajos distintos, y un solo rotulo
+ * para los dos deja a Mara sin saber si tiene que abrir el Nequi o buscar a
+ * alguien en un pasillo.
+ */
+export function etiquetaEstado(estado: EstadoPedido, metodo: MetodoPago | null): string {
+  if (estado === 'reportada' && esDeuda(metodo)) return 'Por cobrar'
+  if (estado === 'verificada' && esDeuda(metodo)) return 'Pagó lo que debía'
+  return ETIQUETA_ESTADO[estado]
 }

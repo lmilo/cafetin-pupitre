@@ -45,7 +45,7 @@ export const estadoPedidoEnum = pgEnum('estado_pedido', [
  */
 export const origenPedidoEnum = pgEnum('origen_pedido', ['autoservicio', 'mostrador'])
 
-export const metodoPagoEnum = pgEnum('metodo_pago', ['efectivo', 'transferencia'])
+export const metodoPagoEnum = pgEnum('metodo_pago', ['efectivo', 'transferencia', 'credito'])
 
 /* ─────────────────────────── Menu ─────────────────────────── */
 
@@ -156,6 +156,13 @@ export const pedidos = pgTable(
      * es la IP.
      */
     ipHash: varchar('ip_hash', { length: 64 }),
+    /**
+     * Nombre y apellido de quien se lo llevo fiado. Obligatorio con `credito`.
+     *
+     * Una deuda anotada como "Andres" no se puede cobrar cuando hay cuatro
+     * Andreses en el salon: el apellido es lo que la vuelve exigible.
+     */
+    deudorNombre: varchar('deudor_nombre', { length: 80 }),
     /** Mara anota aqui cuando concilia: "pago 8000, quedo debiendo 1000". */
     nota: text('nota'),
     creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
@@ -164,6 +171,8 @@ export const pedidos = pgTable(
   },
   (t) => [
     check('total_no_negativo', sql`${t.total} >= 0`),
+    // La bandeja de cobros filtra por metodo y estado a la vez.
+    index('pedidos_metodo_estado_idx').on(t.metodoPago, t.estado),
     // La bandeja siempre filtra por fecha, y casi siempre tambien por estado.
     index('pedidos_creado_idx').on(t.creadoEn),
     index('pedidos_estado_creado_idx').on(t.estado, t.creadoEn),
@@ -242,6 +251,17 @@ export const config = pgTable(
     instruccionEfectivo: text('instruccion_efectivo')
       .notNull()
       .default('Deja la plata en la cajita de las monedas.'),
+    /**
+     * Si el autoservicio deja fiar.
+     *
+     * Fiar es un juicio sobre una persona, y en autoservicio Mara no esta para
+     * hacerlo: cualquiera podria llevarse mercancia escribiendo un nombre
+     * inventado. Queda encendido porque ella pidio la funcion y sus clientes son
+     * companeros que la ven todos los dias, pero el interruptor existe para el
+     * dia en que alguien abuse. En mostrador se puede fiar siempre: ahi decide
+     * ella mirando a quien tiene enfrente.
+     */
+    permiteCredito: boolean('permite_credito').notNull().default(true),
     /** Plantilla del mensaje. Marcadores en `shared/mensaje.ts`. */
     mensajePlantilla: text('mensaje_plantilla').notNull().default(''),
     actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow()

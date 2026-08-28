@@ -14,6 +14,8 @@ export default defineEventHandler(async (event) => {
     .values({ id: 1, ...datos, actualizadoEn: new Date() })
     .onConflictDoUpdate({
       target: config.id,
+      // Sin `permiteCredito` en el cuerpo no se toca: un guardado parcial no
+      // puede apagarle el fiado sin que ella lo haya pedido.
       set: { ...datos, actualizadoEn: new Date() }
     })
     .returning()

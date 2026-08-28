@@ -112,9 +112,44 @@ export const pedidoEntrada = z.object({
 
 export type PedidoEntrada = z.infer<typeof pedidoEntrada>
 
-export const reportarEntrada = z.object({
-  metodoPago: z.enum(METODOS_PAGO)
-})
+/**
+ * Nombre y apellido de quien se lleva algo fiado.
+ *
+ * Se exigen dos palabras. Una deuda anotada como "Andrés" no se puede cobrar
+ * cuando hay cuatro Andreses en el salón, y el único momento en que ese apellido
+ * se puede pedir es este: después, la deuda ya está y la persona no.
+ */
+const deudorNombre = z
+  .string()
+  .trim()
+  .min(1, 'Escribe tu nombre y apellido')
+  .max(80, 'Nombre muy largo')
+  .refine((v) => v.split(/\s+/).filter(Boolean).length >= 2, {
+    message: 'Pon nombre y apellido, para poder identificarte después'
+  })
+
+/**
+ * Con `credito` el nombre es obligatorio; con los otros métodos sobra y se
+ * descarta, para no guardar el nombre de alguien que ya pagó y no debe nada.
+ */
+function exigirDeudorSiEsCredito<T extends z.ZodTypeAny>(esquema: T) {
+  return esquema.superRefine((d: any, ctx: z.RefinementCtx) => {
+    if (d.metodoPago === 'credito' && !d.deudorNombre) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['deudorNombre'],
+        message: 'Para fiar hace falta el nombre y el apellido'
+      })
+    }
+  })
+}
+
+export const reportarEntrada = exigirDeudorSiEsCredito(
+  z.object({
+    metodoPago: z.enum(METODOS_PAGO),
+    deudorNombre: deudorNombre.optional().nullable()
+  })
+)
 
 export const codigoParam = z
   .string()
@@ -123,11 +158,19 @@ export const codigoParam = z
   .length(LARGO_CODIGO, `El código tiene ${LARGO_CODIGO} caracteres`)
   .refine(esCodigoValido, 'Ese no es un código de pedido válido')
 
-/** Venta que Mara registra en persona: elige el metodo porque ya recibio la plata. */
-export const ventaMostradorEntrada = pedidoEntrada.extend({
-  metodoPago: z.enum(METODOS_PAGO),
-  nota: z.string().trim().max(500).optional().nullable()
-})
+/**
+ * Venta que Mara registra en persona.
+ *
+ * Con efectivo o transferencia ya recibió la plata; con `credito` no, y ese
+ * pedido nace como deuda por cobrar en lugar de como venta cerrada.
+ */
+export const ventaMostradorEntrada = exigirDeudorSiEsCredito(
+  pedidoEntrada.extend({
+    metodoPago: z.enum(METODOS_PAGO),
+    deudorNombre: deudorNombre.optional().nullable(),
+    nota: z.string().trim().max(500).optional().nullable()
+  })
+)
 
 export const accionPedidoEntrada = z.discriminatedUnion('accion', [
   z.object({ accion: z.literal('verificar') }),
@@ -179,6 +222,14 @@ export const rangoEstadisticas = z
 /* ─────────────────────────── Configuracion ─────────────────────────── */
 
 export const configEntrada = z.object({
+  /**
+   * Si el autoservicio deja fiar. En mostrador siempre se puede.
+   *
+   * Opcional: volverlo obligatorio rompería cualquier llamada que ya existía y
+   * no lo mandaba. Ausente significa "no lo toques", igual que en los PATCH de
+   * producto.
+   */
+  permiteCredito: z.boolean().optional(),
   nombreVendedora: z.string().trim().min(1, 'Pon tu nombre').max(60),
   celularNequi: z
     .string()

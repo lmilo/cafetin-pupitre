@@ -36,8 +36,15 @@ describe('armarMensaje', () => {
     expect(armarMensaje({ ...DATOS, nombreVendedora: 'Sofi' })).toContain('Sofi')
   })
 
-  it('dice "efectivo" cuando se paga en efectivo', () => {
-    expect(armarMensaje({ ...DATOS, metodoPago: 'efectivo' })).toContain('efectivo')
+  it('dice "Efectivo" cuando se paga en efectivo', () => {
+    expect(armarMensaje({ ...DATOS, metodoPago: 'efectivo' })).toContain('Efectivo')
+  })
+
+  it('un fiado no dice que pagó: diría lo contrario de lo que pasó', () => {
+    const m = armarMensaje({ ...DATOS, metodoPago: 'credito', deudorNombre: 'Ana Ruiz' })
+    expect(m).not.toContain('Pagué en')
+    expect(m).toContain('fiado')
+    expect(m).toContain('Ana Ruiz')
   })
 
   it('respeta una plantilla propia', () => {

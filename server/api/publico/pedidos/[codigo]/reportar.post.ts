@@ -4,6 +4,7 @@ import { config, pedidoLineas, pedidos } from '../../../../db/esquema'
 import { codigoParam, reportarEntrada } from '../../../../../shared/esquemas'
 import { armarMensaje } from '../../../../../shared/mensaje'
 import { enlaceWhatsapp } from '../../../../../shared/formato'
+import { esDeuda } from '../../../../../shared/pedido'
 
 /**
  * El cliente dice como pago. El pedido pasa a `reportada`.
@@ -27,7 +28,7 @@ import { enlaceWhatsapp } from '../../../../../shared/formato'
  */
 export default defineEventHandler(async (event) => {
   const codigo = paramConEsquema(event, 'codigo', codigoParam)
-  const { metodoPago } = await leerCuerpo(event, reportarEntrada)
+  const { metodoPago, deudorNombre } = await leerCuerpo(event, reportarEntrada)
 
   const db = useDb()
 
@@ -56,12 +57,29 @@ export default defineEventHandler(async (event) => {
   // pulsar dos veces, y volver a llegar aqui no puede ser un error. Tambien
   // puede cambiar de metodo si se equivoco — `reportadoEn` se queda con la
   // primera vez, que es cuando de verdad dijo que habia pagado.
-  if (pedido.estado !== 'reportada' || pedido.metodoPago !== metodoPago) {
+  // Fiar desde el autoservicio se puede apagar: ahi Mara no esta para decidir en
+  // quien confia, y sin el interruptor cualquiera se llevaria mercancia
+  // escribiendo un nombre inventado.
+  if (esDeuda(metodoPago) && ajustes && !ajustes.permiteCredito) {
+    throw errorApp(
+      409,
+      `${ajustes.nombreVendedora} no está fiando por aquí ahora mismo. Págalo en efectivo o por transferencia.`
+    )
+  }
+
+  if (
+    pedido.estado !== 'reportada' ||
+    pedido.metodoPago !== metodoPago ||
+    pedido.deudorNombre !== (deudorNombre ?? null)
+  ) {
     await db
       .update(pedidos)
       .set({
         estado: 'reportada',
         metodoPago,
+        // El nombre solo se guarda si es una deuda: no hace falta el nombre de
+        // alguien que ya pago y no debe nada.
+        deudorNombre: esDeuda(metodoPago) ? (deudorNombre ?? null) : null,
         reportadoEn: pedido.reportadoEn ?? new Date()
       })
       .where(eq(pedidos.id, pedido.id))
@@ -73,7 +91,8 @@ export default defineEventHandler(async (event) => {
       codigo: pedido.codigo,
       lineas,
       total: pedido.total,
-      metodoPago
+      metodoPago,
+      deudorNombre: esDeuda(metodoPago) ? deudorNombre : null
     },
     ajustes?.mensajePlantilla
   )

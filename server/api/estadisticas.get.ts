@@ -2,7 +2,7 @@ import { and, count, eq, gte, inArray, lt, sql, sum, type SQL } from 'drizzle-or
 import { useDb } from '../db/cliente'
 import { pedidoLineas, pedidos } from '../db/esquema'
 import { rangoEstadisticas } from '../../shared/esquemas'
-import { ESTADOS_QUE_SUMAN } from '../../shared/pedido'
+import { ESTADOS_QUE_SUMAN, esDeuda } from '../../shared/pedido'
 import { ZONA, diasEntre, finDiaBogota, inicioDiaBogota, sumarDias } from '../../shared/formato'
 
 /**
@@ -79,12 +79,22 @@ export default defineEventHandler(async (event) => {
       .from(pedidos)
       .where(ventasEn(desdeAnterior, hastaAnterior)),
 
-    // Lo unico del panel que pide accion: plata que alguien dice haber mandado y
-    // que Mara todavia no confirmo.
+    /**
+     * Lo que pide accion, agrupado por metodo porque son dos trabajos distintos.
+     *
+     * Una transferencia por verificar se resuelve mirando el celular; un fiado
+     * sin cobrar se resuelve buscando a una persona en un pasillo. Meterlos en el
+     * mismo numero deja a Mara sin saber cual de las dos cosas tiene que hacer.
+     */
     db
-      .select({ monto: sum(pedidos.total).mapWith(Number), n: count() })
+      .select({
+        metodoPago: pedidos.metodoPago,
+        monto: sum(pedidos.total).mapWith(Number),
+        n: count()
+      })
       .from(pedidos)
-      .where(and(enRango(desde, hasta), eq(pedidos.estado, 'reportada'))),
+      .where(and(enRango(desde, hasta), eq(pedidos.estado, 'reportada')))
+      .groupBy(pedidos.metodoPago),
 
     // Todos los estados, incluidos pendientes y anuladas: de aqui salen la tasa
     // de cumplimiento y la de abandono.
@@ -204,6 +214,26 @@ export default defineEventHandler(async (event) => {
   const ingresosAnterior = resumenAnterior[0]?.ingresos ?? 0
   const ventasAnterior = resumenAnterior[0]?.ventas ?? 0
 
+  /* ─────────────── Vendido contra cobrado ─────────────── */
+
+  /**
+   * Un fiado es una venta pero no es plata en la mano.
+   *
+   * Cuenta en `ingresos` porque el producto salio y el costo ya se pago —dejarlo
+   * fuera haria que la ganancia del dia ignorara una venta real— pero NO cuenta
+   * como cobrado. Presentar los ingresos como si fueran la caja es decirle que
+   * tiene un dinero que todavia le deben, y con eso se planean gastos.
+   */
+  const deudaPendiente = porVerificar
+    .filter((f) => esDeuda(f.metodoPago))
+    .reduce((s, f) => s + (f.monto ?? 0), 0)
+
+  const deudaPendienteN = porVerificar
+    .filter((f) => esDeuda(f.metodoPago))
+    .reduce((s, f) => s + f.n, 0)
+
+  const transferenciaPorVerificar = porVerificar.filter((f) => !esDeuda(f.metodoPago))
+
   const sumar = (predicado: (f: (typeof porEstado)[number]) => boolean) =>
     porEstado.filter(predicado).reduce((s, f) => s + f.n, 0)
 
@@ -248,10 +278,18 @@ export default defineEventHandler(async (event) => {
       ventasAnterior,
       ticketPromedio: ventas > 0 ? Math.round(ingresos / ventas) : 0,
       ticketPromedioAnterior: ventasAnterior > 0 ? Math.round(ingresosAnterior / ventasAnterior) : 0,
+      /** Alguien dice que pagó y falta comprobarlo. Se resuelve en el celular. */
       porVerificar: {
-        n: porVerificar[0]?.n ?? 0,
-        monto: porVerificar[0]?.monto ?? 0
-      }
+        n: transferenciaPorVerificar.reduce((s, f) => s + f.n, 0),
+        monto: transferenciaPorVerificar.reduce((s, f) => s + (f.monto ?? 0), 0)
+      },
+      /** Fiados sin cobrar. Se resuelve buscando a una persona. */
+      porCobrar: { n: deudaPendienteN, monto: deudaPendiente },
+      /**
+       * Los ingresos menos lo que todavía le deben: la plata que de verdad
+       * entró. Es el número con el que se puede contar para reponer mercancía.
+       */
+      cobrado: ingresos - deudaPendiente
     },
 
     /**

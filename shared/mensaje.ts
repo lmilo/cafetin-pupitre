@@ -1,5 +1,6 @@
 import { codigoLegible } from './codigo'
 import { formatoMoneda } from './formato'
+import { ETIQUETA_METODO, esDeuda, type MetodoPago } from './pedido'
 
 /**
  * El mensaje de WhatsApp que manda el cliente.
@@ -21,7 +22,9 @@ export interface DatosMensaje {
   codigo: string
   lineas: LineaMensaje[]
   total: number
-  metodoPago: 'efectivo' | 'transferencia'
+  metodoPago: MetodoPago
+  /** Solo con `credito`. Es lo que hace cobrable la deuda. */
+  deudorNombre?: string | null
 }
 
 export const PLANTILLA_POR_DEFECTO = `Hola {vendedora} 👋
@@ -30,10 +33,19 @@ Pedido {codigo}
 Total: {total}
 Pagué en: {metodo}`
 
-const ETIQUETA_METODO = {
-  efectivo: 'efectivo',
-  transferencia: 'Transferencia'
-} as const
+/**
+ * El fiado necesita su propia plantilla.
+ *
+ * "Pagué en: Fiado" dice justo lo contrario de lo que pasó, y este mensaje es lo
+ * que Mara lee para saber qué ocurrió: si dice que le pagaron, va a dar por
+ * cobrada una deuda. Aquí el mensaje tiene que sonar a lo que es —un
+ * compromiso— y llevar el nombre completo de quien lo asume.
+ */
+export const PLANTILLA_CREDITO = `Hola {vendedora} 👋
+Pedido {codigo}
+{lineas}
+Total: {total}
+Me lo llevo fiado. Soy {deudor} y te lo pago pronto.`
 
 /**
  * Marcadores disponibles en la plantilla que Mara edita desde ajustes.
@@ -46,7 +58,8 @@ export const MARCADORES = [
   { clave: '{codigo}', descripcion: 'El código del pedido, ej. #K7F2' },
   { clave: '{lineas}', descripcion: 'La lista de productos con cantidades y precios' },
   { clave: '{total}', descripcion: 'El total a pagar' },
-  { clave: '{metodo}', descripcion: 'Efectivo o Transferencia' }
+  { clave: '{metodo}', descripcion: 'Efectivo, Transferencia o Fiado' },
+  { clave: '{deudor}', descripcion: 'El nombre de quien fía (solo en los fiados)' }
 ] as const
 
 export function armarMensaje(datos: DatosMensaje, plantilla?: string | null): string {
@@ -55,7 +68,13 @@ export function armarMensaje(datos: DatosMensaje, plantilla?: string | null): st
     .join('\n')
 
   // Una plantilla vacia en la base no es "sin mensaje", es "sin personalizar".
-  const base = plantilla?.trim() ? plantilla : PLANTILLA_POR_DEFECTO
+  // Sin plantilla propia, cada camino usa la suya; con plantilla propia manda la
+  // de ella, y para eso existe el marcador `{deudor}`.
+  const base = plantilla?.trim()
+    ? plantilla
+    : esDeuda(datos.metodoPago)
+      ? PLANTILLA_CREDITO
+      : PLANTILLA_POR_DEFECTO
 
   return base
     .replaceAll('{vendedora}', datos.nombreVendedora)
@@ -63,5 +82,6 @@ export function armarMensaje(datos: DatosMensaje, plantilla?: string | null): st
     .replaceAll('{lineas}', lineas)
     .replaceAll('{total}', formatoMoneda(datos.total))
     .replaceAll('{metodo}', ETIQUETA_METODO[datos.metodoPago])
+    .replaceAll('{deudor}', datos.deudorNombre ?? '')
     .trim()
 }

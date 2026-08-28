@@ -38,9 +38,10 @@ export async function crearPedido(opciones: {
   lineas: LineaPedida[]
   origen: OrigenPedido
   metodoPago?: MetodoPago | null
-  estado?: 'pendiente' | 'verificada'
+  estado?: 'pendiente' | 'reportada' | 'verificada'
   ipHash?: string | null
   nota?: string | null
+  deudorNombre?: string | null
 }): Promise<PedidoCreado> {
   const db = useDb()
 
@@ -128,6 +129,8 @@ export async function crearPedido(opciones: {
               total,
               ipHash: opciones.ipHash ?? null,
               nota: opciones.nota ?? null,
+              deudorNombre: opciones.deudorNombre ?? null,
+              reportadoEn: opciones.estado === 'reportada' ? new Date() : null,
               verificadoEn: opciones.estado === 'verificada' ? new Date() : null
             })
             .returning({ id: pedidos.id, codigo: pedidos.codigo })

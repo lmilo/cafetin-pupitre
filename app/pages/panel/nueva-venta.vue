@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { formatoMoneda } from '~~/shared/formato'
 import { codigoLegible } from '~~/shared/codigo'
-import { calcularTotal, type MetodoPago } from '~~/shared/pedido'
+import { ETIQUETA_METODO, METODOS_PAGO, calcularTotal, type MetodoPago } from '~~/shared/pedido'
 import { mensajeError } from '~/utils/errores'
 
 definePageMeta({ layout: 'panel', middleware: 'auth' })
@@ -46,12 +46,23 @@ function sumar(p: ProductoMenu, n: number) {
 }
 
 const metodo = ref<MetodoPago>('efectivo')
+const deudorNombre = ref('')
+
+/** Dos palabras: una deuda sin apellido no se puede cobrar. */
+const nombreCompleto = computed(
+  () => deudorNombre.value.trim().split(/\s+/).filter(Boolean).length >= 2
+)
+
+const puedeGuardar = computed(() => {
+  if (!lineas.value.length) return false
+  return metodo.value === 'credito' ? nombreCompleto.value : true
+})
 const guardando = ref(false)
 const error = ref('')
-const listo = ref<{ codigo: string; total: number } | null>(null)
+const listo = ref<{ codigo: string; total: number; fiado: boolean } | null>(null)
 
 async function guardar() {
-  if (!lineas.value.length || guardando.value) return
+  if (!puedeGuardar.value || guardando.value) return
   guardando.value = true
   error.value = ''
   try {
@@ -59,11 +70,13 @@ async function guardar() {
       method: 'POST',
       body: {
         lineas: lineas.value.map((l) => ({ productoId: l.id, cantidad: l.cantidad })),
-        metodoPago: metodo.value
+        metodoPago: metodo.value,
+        deudorNombre: metodo.value === 'credito' ? deudorNombre.value.trim() : null
       }
     })
-    listo.value = { codigo: pedido.codigo, total: pedido.total }
+    listo.value = { codigo: pedido.codigo, total: pedido.total, fiado: metodo.value === 'credito' }
     cantidades.value = {}
+    deudorNombre.value = ''
   } catch (e) {
     error.value = mensajeError(e)
   } finally {
@@ -82,8 +95,8 @@ async function guardar() {
     <!-- Confirmacion. Se queda hasta que Mara la cierre: si desapareciera sola,
          no alcanzaria a leer el codigo cuando lo necesita. -->
     <UiTarjeta v-if="listo" class="mb-5 text-center">
-      <p class="text-3xl" aria-hidden="true">✅</p>
-      <p class="mt-2 font-bold">Venta registrada</p>
+      <p class="text-3xl" aria-hidden="true">{{ listo.fiado ? '🤝' : '✅' }}</p>
+      <p class="mt-2 font-bold">{{ listo.fiado ? 'Fiado anotado' : 'Venta registrada' }}</p>
       <p class="codigo mt-1 text-lg text-primary">{{ codigoLegible(listo.codigo) }}</p>
       <p class="tabular mt-1 text-sm text-ink-muted">{{ formatoMoneda(listo.total) }}</p>
       <UiBoton variante="fantasma" tamano="sm" class="mt-4" @click="listo = null">
@@ -164,12 +177,32 @@ async function guardar() {
               </div>
               <span class="tabular text-xl font-extrabold">{{ formatoMoneda(total) }}</span>
             </div>
+            <!-- Fiar en mostrador siempre se puede: aquí ella decide mirando a
+                 quien tiene enfrente. Lo que no puede es fiar sin nombre. -->
+            <div v-if="metodo === 'credito'" class="mb-3 grid gap-1.5 px-2">
+              <UiEntrada
+                v-model="deudorNombre"
+                placeholder="Nombre y apellido de quien fía"
+                autocomplete="off"
+                :invalido="deudorNombre.trim().length > 0 && !nombreCompleto"
+              />
+              <p class="text-2xs" :class="nombreCompleto ? 'text-ink-subtle' : 'text-warning-subtle-fg'">
+                Queda como deuda por cobrar, no como plata recibida.
+              </p>
+            </div>
+
             <div class="flex gap-2">
               <UiBoton variante="fantasma" tamano="lg" class="px-4" @click="cantidades = {}">
                 Limpiar
               </UiBoton>
-              <UiBoton tamano="lg" class="flex-1" :cargando="guardando" @click="guardar">
-                Registrar venta
+              <UiBoton
+                tamano="lg"
+                class="flex-1"
+                :disabled="!puedeGuardar"
+                :cargando="guardando"
+                @click="guardar"
+              >
+                {{ metodo === 'credito' ? 'Anotar el fiado' : 'Registrar venta' }}
               </UiBoton>
             </div>
           </div>

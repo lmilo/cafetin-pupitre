@@ -26,6 +26,7 @@ export default defineEventHandler(async (event) => {
       codigo: pedidos.codigo,
       estado: pedidos.estado,
       metodoPago: pedidos.metodoPago,
+      deudorNombre: pedidos.deudorNombre,
       total: pedidos.total,
       creadoEn: pedidos.creadoEn
     })
@@ -59,7 +60,8 @@ export default defineEventHandler(async (event) => {
             codigo: pedido.codigo,
             lineas,
             total: pedido.total,
-            metodoPago: pedido.metodoPago
+            metodoPago: pedido.metodoPago,
+            deudorNombre: pedido.deudorNombre
           },
           ajustes.mensajePlantilla
         )
@@ -71,7 +73,8 @@ export default defineEventHandler(async (event) => {
     vendedora: {
       nombreVendedora: ajustes?.nombreVendedora ?? 'la vendedora',
       celularNequi: ajustes?.celularNequi ?? '',
-      instruccionEfectivo: ajustes?.instruccionEfectivo ?? ''
+      instruccionEfectivo: ajustes?.instruccionEfectivo ?? '',
+      permiteCredito: ajustes?.permiteCredito ?? false
     },
     mensaje,
     enlaceWhatsapp: mensaje && ajustes?.celularNequi ? enlaceWhatsapp(ajustes.celularNequi, mensaje) : ''

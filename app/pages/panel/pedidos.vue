@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { formatoFechaHora, formatoMoneda } from '~~/shared/formato'
 import { codigoLegible, normalizarCodigo } from '~~/shared/codigo'
-import { ETIQUETA_METODO, ETIQUETA_ORIGEN, type EstadoPedido } from '~~/shared/pedido'
+import {
+  ETIQUETA_METODO,
+  ETIQUETA_ORIGEN,
+  esDeuda,
+  etiquetaEstado,
+  type EstadoPedido
+} from '~~/shared/pedido'
 import { PRESETS, useRangoFechas } from '~/composables/useRangoFechas'
 import { mensajeError } from '~/utils/errores'
 
@@ -63,7 +69,7 @@ async function accionar(id: number, accion: 'verificar' | 'anular') {
 
 const FILTROS_ESTADO: { valor: EstadoPedido | ''; etiqueta: string }[] = [
   { valor: '', etiqueta: 'Todos' },
-  { valor: 'reportada', etiqueta: 'Por verificar' },
+  { valor: 'reportada', etiqueta: 'Por verificar / cobrar' },
   { valor: 'verificada', etiqueta: 'Verificadas' },
   { valor: 'pendiente', etiqueta: 'Sin reportar' },
   { valor: 'anulada', etiqueta: 'Anuladas' }
@@ -158,9 +164,15 @@ const FILTROS_ESTADO: { valor: EstadoPedido | ''; etiqueta: string }[] = [
       >
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4">
           <span class="codigo text-sm text-primary">{{ codigoLegible(p.codigo) }}</span>
-          <UiInsignia :estado="p.estado" />
+          <UiInsignia :estado="p.estado" :metodo-pago="p.metodoPago" />
           <span class="tabular ml-auto text-lg font-extrabold">{{ formatoMoneda(p.total) }}</span>
         </div>
+
+        <!-- El nombre de quien debe va arriba y con peso: en la bandeja de
+             cobros es el dato que se busca, no un metadato. -->
+        <p v-if="p.deudorNombre" class="px-4 pt-1.5 text-sm font-bold">
+          {{ p.deudorNombre }}
+        </p>
 
         <div class="flex flex-wrap gap-x-3 gap-y-1 px-4 pt-1.5 text-2xs text-ink-subtle">
           <span>{{ formatoFechaHora(p.creadoEn) }}</span>
@@ -204,7 +216,7 @@ const FILTROS_ESTADO: { valor: EstadoPedido | ''; etiqueta: string }[] = [
             :cargando="trabajando === p.id"
             @click="accionar(p.id, 'verificar')"
           >
-            Me llegó
+            {{ esDeuda(p.metodoPago) ? 'Ya me pagó' : 'Me llegó' }}
           </UiBoton>
           <UiBoton
             variante="peligro"
