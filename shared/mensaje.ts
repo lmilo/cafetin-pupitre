@@ -67,14 +67,30 @@ export function armarMensaje(datos: DatosMensaje, plantilla?: string | null): st
     .map((l) => `• ${l.cantidad}× ${l.nombre} — ${formatoMoneda(l.cantidad * l.precioUnit)}`)
     .join('\n')
 
-  // Una plantilla vacia en la base no es "sin mensaje", es "sin personalizar".
-  // Sin plantilla propia, cada camino usa la suya; con plantilla propia manda la
-  // de ella, y para eso existe el marcador `{deudor}`.
-  const base = plantilla?.trim()
-    ? plantilla
-    : esDeuda(datos.metodoPago)
-      ? PLANTILLA_CREDITO
-      : PLANTILLA_POR_DEFECTO
+  /**
+   * Que plantilla se usa, y por que la propia no siempre gana.
+   *
+   * Una plantilla vacia no es "sin mensaje", es "sin personalizar": ahi cada
+   * camino usa la suya.
+   *
+   * Con plantilla propia manda la de ella, salvo en un caso. Si es un fiado y su
+   * plantilla no menciona `{deudor}`, esa plantilla no puede producir un mensaje
+   * correcto: no tiene donde poner quien debe, y su ultima linea va a decir
+   * "Pague en: Fiado", que afirma lo contrario de lo que paso. Mara leeria eso y
+   * daria por cobrada una deuda. Entre respetar la plantilla y no mentirle, gana
+   * no mentirle.
+   *
+   * Si ella escribio `{deudor}`, penso en el fiado y su plantilla se respeta.
+   */
+  // `|| undefined` y no solo `trim()`: con cadena vacia el `??` de abajo no cae
+  // al valor por defecto —solo cae con null o undefined— y el mensaje saldria
+  // en blanco.
+  const propia = plantilla?.trim() || undefined
+  const sirveParaFiado = !!propia && propia.includes('{deudor}')
+
+  const base = esDeuda(datos.metodoPago)
+    ? (sirveParaFiado ? propia! : PLANTILLA_CREDITO)
+    : (propia ?? PLANTILLA_POR_DEFECTO)
 
   return base
     .replaceAll('{vendedora}', datos.nombreVendedora)

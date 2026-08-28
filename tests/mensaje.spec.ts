@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { PLANTILLA_POR_DEFECTO, armarMensaje } from '~~/shared/mensaje'
+import { formatoMoneda } from '~~/shared/formato'
+
+/** `formatoMoneda` usa espacio duro; escribirlo a mano no coincide nunca. */
+const NUEVE_MIL = formatoMoneda(9000)
 
 const DATOS = {
   nombreVendedora: 'Mara',
@@ -54,6 +58,32 @@ describe('armarMensaje', () => {
 
   it('reemplaza un marcador repetido en toda la plantilla', () => {
     expect(armarMensaje(DATOS, '{codigo} y otra vez {codigo}')).toBe('#K7F2 y otra vez #K7F2')
+  })
+
+  it('una plantilla propia SIN {deudor} no se usa para un fiado', () => {
+    // El bug que esto fija: la siembra guardaba la plantilla por defecto como si
+    // fuera personalizada, así que el fiado terminaba diciendo "Pagué en: Fiado"
+    // —lo contrario de lo que pasó— y Mara habría dado por cobrada una deuda.
+    const suya = 'Hola {vendedora}, pagué {total} de {codigo} por {metodo}'
+    const fiado = armarMensaje(
+      { ...DATOS, metodoPago: 'credito', deudorNombre: 'Ana Ruiz' },
+      suya
+    )
+    expect(fiado).not.toContain('pagué')
+    expect(fiado).toContain('fiado')
+    expect(fiado).toContain('Ana Ruiz')
+
+    // Y para un pago de verdad su plantilla se respeta.
+    expect(armarMensaje(DATOS, suya)).toBe(
+      `Hola Mara, pagué ${NUEVE_MIL} de #K7F2 por Transferencia`
+    )
+  })
+
+  it('una plantilla propia CON {deudor} sí manda: pensó en el fiado', () => {
+    const suya = '{deudor} debe {total} del pedido {codigo}'
+    expect(
+      armarMensaje({ ...DATOS, metodoPago: 'credito', deudorNombre: 'Ana Ruiz' }, suya)
+    ).toBe(`Ana Ruiz debe ${NUEVE_MIL} del pedido #K7F2`)
   })
 
   it('una plantilla vacía significa "sin personalizar", no "mensaje vacío"', () => {
