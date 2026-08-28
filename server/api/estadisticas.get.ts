@@ -65,6 +65,8 @@ export default defineEventHandler(async (event) => {
     porDiaSemana,
     porMetodo,
     porOrigen,
+    margenActual,
+    margenAnterior,
     topProductos
   ] = await Promise.all([
     db
@@ -149,6 +151,31 @@ export default defineEventHandler(async (event) => {
       .where(ventasEn(desde, hasta))
       .groupBy(pedidos.origen),
 
+    // Ganancia. Se calcula sobre las LINEAS y no sobre `pedidos.total`, porque el
+    // costo vive en la linea y hay lineas con costo y lineas sin el.
+    db
+      .select({
+        ingresosLineas: sql<number>`coalesce(sum(${pedidoLineas.cantidad} * ${pedidoLineas.precioUnit}), 0)::int`,
+        // `filter` y no `where`: hacen falta las dos cifras en la misma pasada,
+        // la de todo y la de solo lo que tiene costo, para poder decir que
+        // porcion de los ingresos esta cubierta.
+        ingresosConCosto: sql<number>`coalesce(sum(${pedidoLineas.cantidad} * ${pedidoLineas.precioUnit}) filter (where ${pedidoLineas.costoUnit} is not null), 0)::int`,
+        costo: sql<number>`coalesce(sum(${pedidoLineas.cantidad} * ${pedidoLineas.costoUnit}) filter (where ${pedidoLineas.costoUnit} is not null), 0)::int`,
+        unidadesSinCosto: sql<number>`coalesce(sum(${pedidoLineas.cantidad}) filter (where ${pedidoLineas.costoUnit} is null), 0)::int`
+      })
+      .from(pedidoLineas)
+      .innerJoin(pedidos, eq(pedidoLineas.pedidoId, pedidos.id))
+      .where(ventasEn(desde, hasta)),
+
+    db
+      .select({
+        ingresosConCosto: sql<number>`coalesce(sum(${pedidoLineas.cantidad} * ${pedidoLineas.precioUnit}) filter (where ${pedidoLineas.costoUnit} is not null), 0)::int`,
+        costo: sql<number>`coalesce(sum(${pedidoLineas.cantidad} * ${pedidoLineas.costoUnit}) filter (where ${pedidoLineas.costoUnit} is not null), 0)::int`
+      })
+      .from(pedidoLineas)
+      .innerJoin(pedidos, eq(pedidoLineas.pedidoId, pedidos.id))
+      .where(ventasEn(desdeAnterior, hastaAnterior)),
+
     // Agrupado por `producto_id` y no por nombre: si Mara renombro el producto,
     // el ranking tiene que seguir siendo uno solo. El nombre que se muestra es
     // el ultimo con el que se vendio.
@@ -157,7 +184,12 @@ export default defineEventHandler(async (event) => {
         productoId: pedidoLineas.productoId,
         nombre: sql<string>`(array_agg(${pedidoLineas.nombre} order by ${pedidos.creadoEn} desc))[1]`,
         unidades: sum(pedidoLineas.cantidad).mapWith(Number),
-        ingresos: sql<number>`sum(${pedidoLineas.cantidad} * ${pedidoLineas.precioUnit})::int`
+        ingresos: sql<number>`sum(${pedidoLineas.cantidad} * ${pedidoLineas.precioUnit})::int`,
+        costo: sql<number>`coalesce(sum(${pedidoLineas.cantidad} * ${pedidoLineas.costoUnit}) filter (where ${pedidoLineas.costoUnit} is not null), 0)::int`,
+        // Cuantas unidades de este producto se vendieron sin costo registrado.
+        // Con esto la pantalla sabe si su ganancia es completa o parcial.
+        unidadesSinCosto: sql<number>`coalesce(sum(${pedidoLineas.cantidad}) filter (where ${pedidoLineas.costoUnit} is null), 0)::int`,
+        ingresosConCosto: sql<number>`coalesce(sum(${pedidoLineas.cantidad} * ${pedidoLineas.precioUnit}) filter (where ${pedidoLineas.costoUnit} is not null), 0)::int`
       })
       .from(pedidoLineas)
       .innerJoin(pedidos, eq(pedidoLineas.pedidoId, pedidos.id))
@@ -188,6 +220,23 @@ export default defineEventHandler(async (event) => {
 
   const totalAutoservicio = reportadas + verificadas + anuladas + pendientes
 
+  /* ─────────────────────────── Ganancia ─────────────────────────── */
+
+  const m = margenActual[0]!
+  const mAnt = margenAnterior[0]!
+
+  const ganancia = m.ingresosConCosto - m.costo
+  const gananciaAnterior = mAnt.ingresosConCosto - mAnt.costo
+
+  /**
+   * Que porcion de los ingresos tiene costo registrado.
+   *
+   * Es el dato que impide que la ganancia mienta. Si la mitad de lo vendido no
+   * tiene costo, `ganancia` no es la ganancia: es la ganancia de esa mitad, y
+   * presentarla sin decirlo la infla. La pantalla avisa cuando esto baja de 1.
+   */
+  const cobertura = m.ingresosLineas > 0 ? m.ingresosConCosto / m.ingresosLineas : null
+
   return {
     rango: { desde, hasta, dias },
     comparacion: { desde: desdeAnterior, hasta: hastaAnterior },
@@ -203,6 +252,26 @@ export default defineEventHandler(async (event) => {
         n: porVerificar[0]?.n ?? 0,
         monto: porVerificar[0]?.monto ?? 0
       }
+    },
+
+    /**
+     * Ingresos menos lo que costo la mercancia.
+     *
+     * NO es "ganancia neta" en sentido contable: no descuenta transporte,
+     * empaques ni el tiempo de ella. Es el margen bruto sobre lo vendido, que es
+     * lo unico que el sistema puede saber, y la pantalla lo nombra asi para no
+     * prometer un numero que no tiene.
+     */
+    ganancia: {
+      ingresos: m.ingresosLineas,
+      costo: m.costo,
+      ganancia,
+      gananciaAnterior,
+      margen: m.ingresosConCosto > 0 ? ganancia / m.ingresosConCosto : null,
+      // Lo que hace honesta la cifra de arriba.
+      ingresosConCosto: m.ingresosConCosto,
+      cobertura,
+      unidadesSinCosto: m.unidadesSinCosto
     },
 
     /**
@@ -233,6 +302,12 @@ export default defineEventHandler(async (event) => {
     porDiaSemana,
     porMetodo,
     porOrigen,
-    productos: topProductos
+    productos: topProductos.map((p) => ({
+      ...p,
+      ganancia: p.ingresosConCosto - p.costo,
+      // El margen se calcula solo sobre la parte con costo, no sobre el total
+      // del producto: mezclarlas daria un margen inventado.
+      margen: p.ingresosConCosto > 0 ? (p.ingresosConCosto - p.costo) / p.ingresosConCosto : null
+    }))
   }
 })

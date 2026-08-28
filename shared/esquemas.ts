@@ -48,6 +48,21 @@ export const productoEntrada = z.object({
     .int('El precio va en pesos enteros, sin centavos')
     .positive('El precio tiene que ser mayor que cero')
     .max(10_000_000, 'Ese precio no parece de una tiendita'),
+  /**
+   * Lo que le cuesta a ella la unidad. Nulo = "todavía no lo sé".
+   *
+   * Cero se permite: hay cosas que le regalan o le dejan a consignación. Y se
+   * permite un costo mayor que el precio sin protestar, porque vender a pérdida
+   * pasa —una promoción, algo a punto de vencerse— y el panel lo mostrará como
+   * margen negativo, que es información, no un error que haya que bloquear.
+   */
+  costo: z
+    .number()
+    .int('El costo va en pesos enteros, sin centavos')
+    .min(0, 'El costo no puede ser negativo')
+    .max(10_000_000)
+    .nullable()
+    .optional(),
   categoria: z.string().trim().max(40).optional().nullable(),
   orden: z.number().int().min(0).max(9999).optional(),
   activo: z.boolean().optional()

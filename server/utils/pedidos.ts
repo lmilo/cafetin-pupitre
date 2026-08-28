@@ -10,6 +10,10 @@ export interface LineaPedida {
   cantidad: number
 }
 
+/**
+ * Lo que se devuelve al cliente. Sin `costoUnit`, y no por olvido: el margen de
+ * la vendedora no puede viajar a la pantalla de quien le compra.
+ */
 export interface PedidoCreado {
   id: number
   codigo: string
@@ -55,6 +59,7 @@ export async function crearPedido(opciones: {
       nombre: productos.nombre,
       emoji: productos.emoji,
       precio: productos.precio,
+      costo: productos.costo,
       activo: productos.activo
     })
     .from(productos)
@@ -84,8 +89,11 @@ export async function crearPedido(opciones: {
       nombre: p.nombre,
       emoji: p.emoji,
       // Copia congelada: el precio de la linea es un hecho de hoy y no puede
-      // cambiar cuando Mara suba el precio del producto la semana que viene.
+      // cambiar cuando suba el precio del producto la semana que viene. Lo mismo
+      // vale para el costo, y por la misma razon: si no, la ganancia del mes
+      // pasado se reescribe cada vez que cambia una factura.
       precioUnit: p.precio,
+      costoUnit: p.costo,
       cantidad: agrupado.get(id)!
     }
   })
@@ -130,6 +138,7 @@ export async function crearPedido(opciones: {
               productoId: l.productoId,
               nombre: l.nombre,
               precioUnit: l.precioUnit,
+              costoUnit: l.costoUnit,
               cantidad: l.cantidad
             }))
           )
@@ -146,5 +155,11 @@ export async function crearPedido(opciones: {
     throw ultimoError ?? errorApp(500, 'No se pudo generar un código de pedido')
   })
 
-  return { id: creado.id, codigo: creado.codigo, total, lineas }
+  // El costo se descarta de la respuesta a proposito: lo consume el cliente.
+  return {
+    id: creado.id,
+    codigo: creado.codigo,
+    total,
+    lineas: lineas.map(({ costoUnit: _costoUnit, ...publica }) => publica)
+  }
 }

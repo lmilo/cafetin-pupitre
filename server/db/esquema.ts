@@ -71,6 +71,19 @@ export const productos = pgTable(
     descripcion: varchar('descripcion', { length: 200 }),
     /** Pesos enteros. Colombia no usa centavos y guardarlos invita a errores. */
     precio: integer('precio').notNull(),
+    /**
+     * Lo que le cuesta a ella la unidad. Nulo mientras no lo sepa.
+     *
+     * Opcional a proposito: obligarlo bloquearia añadir un producto al menu por
+     * no tener la factura a mano, y un menu incompleto cuesta ventas hoy
+     * mientras el costo solo cuesta precision en un informe.
+     *
+     * Pero eso tiene una consecuencia que el panel NO puede esconder: si la
+     * mitad de lo vendido no tiene costo, la ganancia calculada no es la
+     * ganancia, es la ganancia de la mitad que se puede calcular. Por eso las
+     * estadisticas reportan siempre que porcion de los ingresos tiene costo.
+     */
+    costo: integer('costo'),
     categoria: varchar('categoria', { length: 40 }),
     /** Mara ordena el menu a mano: lo que mas vende va arriba. */
     orden: integer('orden').notNull().default(0),
@@ -86,6 +99,8 @@ export const productos = pgTable(
   },
   (t) => [
     check('precio_positivo', sql`${t.precio} > 0`),
+    // Cero es valido: hay cosas que le regalan o le dejan a consignacion.
+    check('costo_no_negativo', sql`${t.costo} is null or ${t.costo} >= 0`),
     index('productos_activo_orden_idx').on(t.activo, t.orden)
   ]
 )
@@ -181,11 +196,24 @@ export const pedidoLineas = pgTable(
      */
     nombre: varchar('nombre', { length: 80 }).notNull(),
     precioUnit: integer('precio_unit').notNull(),
+    /**
+     * El costo congelado, por la misma razon que el precio.
+     *
+     * Si ella compra los brownies mas barato el mes que viene, la ganancia del
+     * mes pasado no puede cambiar sola. Un informe financiero que se reescribe
+     * hacia atras cada vez que cambia una factura no es un informe.
+     *
+     * Nulo cuando el producto no tenia costo registrado al momento de la venta.
+     * No se rellena despues: inventar el costo de una venta pasada es inventar
+     * la ganancia de ese dia.
+     */
+    costoUnit: integer('costo_unit'),
     cantidad: integer('cantidad').notNull()
   },
   (t) => [
     check('cantidad_positiva', sql`${t.cantidad} > 0`),
     check('precio_unit_positivo', sql`${t.precioUnit} > 0`),
+    check('costo_unit_no_negativo', sql`${t.costoUnit} is null or ${t.costoUnit} >= 0`),
     index('pedido_lineas_pedido_idx').on(t.pedidoId),
     // El ranking de productos agrupa por producto sobre todo el historico.
     index('pedido_lineas_producto_idx').on(t.productoId)

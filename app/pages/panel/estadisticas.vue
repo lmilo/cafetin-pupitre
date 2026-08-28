@@ -63,8 +63,27 @@ const barrasDia = computed<Barra[]>(() =>
   }))
 )
 
-const maxProducto = computed(() =>
-  Math.max(...(stats.value?.productos ?? []).map((p) => p.ingresos), 1)
+/**
+ * Ordenado por ganancia, no por ingresos.
+ *
+ * El servidor los devuelve por ingresos porque es el orden natural del ranking
+ * de ventas; aquí la pregunta es otra: qué deja plata. Los que no tienen costo
+ * caen al final, donde no estorban y siguen visibles como pendientes.
+ */
+const productosPorGanancia = computed(() =>
+  [...(stats.value?.productos ?? [])].sort((a, b) => {
+    if (a.margen == null && b.margen == null) return b.ingresos - a.ingresos
+    if (a.margen == null) return 1
+    if (b.margen == null) return -1
+    return b.ganancia - a.ganancia
+  })
+)
+
+/** Con cobertura completa, la resta va sobre todo y no hay nada que advertir. */
+const coberturaCompleta = computed(() => (stats.value?.ganancia.cobertura ?? 0) >= 0.999)
+
+const maxGanancia = computed(() =>
+  Math.max(...(stats.value?.productos ?? []).map((p) => Math.abs(p.ganancia)), 1)
 )
 </script>
 
@@ -112,6 +131,17 @@ const maxProducto = computed(() =>
         :anterior="stats?.resumen.ticketPromedioAnterior"
       />
       <PanelKpi
+        etiqueta="Ganancia"
+        :valor="formatoMoneda(stats?.ganancia.ganancia ?? 0)"
+        :actual="stats?.ganancia.ganancia"
+        :anterior="stats?.ganancia.gananciaAnterior"
+      >
+        <p v-if="stats?.ganancia.margen != null" class="tabular mt-1 text-xs text-ink-subtle">
+          {{ porcentaje.format(stats.ganancia.margen) }} de margen
+        </p>
+        <p v-else class="mt-1 text-xs text-ink-subtle">Sin costos registrados</p>
+      </PanelKpi>
+      <PanelKpi
         etiqueta="Cumplimiento"
         :valor="stats?.cumplimiento.tasa != null ? porcentaje.format(stats.cumplimiento.tasa) : '—'"
       >
@@ -123,6 +153,97 @@ const maxProducto = computed(() =>
         </p>
       </PanelKpi>
     </div>
+
+    <!--
+      El bloque financiero.
+
+      La resta de arriba solo significa algo si se sabe sobre qué parte de las
+      ventas se hizo, y por eso la cobertura va aquí y no escondida: una
+      ganancia calculada sobre la mitad de lo vendido, presentada como si fuera
+      la de todo, es un número que engaña a quien confía en él.
+    -->
+    <!--
+      El bloque financiero.
+
+      La resta se muestra SOBRE SU PROPIA BASE, no sobre los ingresos totales.
+      Es la diferencia entre un panel en el que se confía y uno que parece roto:
+      si arriba dice 56.100, en medio 35.200 y abajo 14.900, quien lo lee ve una
+      resta mal hecha y deja de creerle al resto de la pantalla. La base real de
+      la resta es solo lo vendido con costo conocido, así que es esa la que se
+      nombra y la que aparece en la fila de arriba de la operación.
+    -->
+    <UiTarjeta titulo="Cuánto queda de verdad" class="mb-5">
+      <div class="grid gap-5 sm:grid-cols-[1fr_auto] sm:items-start">
+        <div>
+          <p class="text-xs font-semibold text-ink-muted">Ingresos totales</p>
+          <p class="tabular mt-1 text-2xl font-extrabold">
+            {{ formatoMoneda(stats?.ganancia.ingresos ?? 0) }}
+          </p>
+          <p class="mt-1 text-2xs text-ink-subtle">
+            Todo lo que entró: {{ stats?.resumen.ventas ?? 0 }}
+            {{ (stats?.resumen.ventas ?? 0) === 1 ? 'venta' : 'ventas' }}.
+          </p>
+        </div>
+
+        <!-- La operación, cuadrada. Se lee de arriba abajo como en un cuaderno. -->
+        <dl class="clay-hundido grid w-full gap-1.5 rounded-(--radius) bg-sunken px-4 py-3.5 sm:w-72">
+          <div class="flex items-baseline justify-between gap-4">
+            <dt class="text-xs text-ink-muted">
+              {{ coberturaCompleta ? 'Tus ventas' : 'Ventas con costo conocido' }}
+            </dt>
+            <dd class="tabular text-sm font-semibold">
+              {{ formatoMoneda(stats?.ganancia.ingresosConCosto ?? 0) }}
+            </dd>
+          </div>
+          <div class="flex items-baseline justify-between gap-4">
+            <dt class="text-xs text-ink-muted">Costo de la mercancía</dt>
+            <dd class="tabular text-sm font-semibold text-ink-muted">
+              − {{ formatoMoneda(stats?.ganancia.costo ?? 0) }}
+            </dd>
+          </div>
+          <div
+            class="mt-1 flex items-baseline justify-between gap-4 border-t-2 border-line-strong/50 pt-2"
+          >
+            <dt class="text-xs font-bold">Te queda</dt>
+            <dd
+              class="tabular text-lg font-extrabold"
+              :class="(stats?.ganancia.ganancia ?? 0) >= 0 ? 'text-success' : 'text-danger'"
+            >
+              {{ formatoMoneda(stats?.ganancia.ganancia ?? 0) }}
+            </dd>
+          </div>
+          <p v-if="stats?.ganancia.margen != null" class="tabular text-2xs text-ink-subtle">
+            {{ porcentaje.format(stats.ganancia.margen) }} de margen
+          </p>
+        </dl>
+      </div>
+
+      <!-- El aviso solo aparece cuando hace falta. Un banner permanente se
+           vuelve parte del decorado y deja de leerse. -->
+      <div
+        v-if="stats?.ganancia.cobertura != null && !coberturaCompleta"
+        class="clay-hundido mt-4 rounded-(--radius) bg-warning-subtle px-4 py-3"
+      >
+        <p class="text-xs font-bold text-warning-subtle-fg">
+          La cuenta cubre {{ porcentaje.format(stats.ganancia.cobertura) }} de tus ventas.
+        </p>
+        <p class="mt-1 text-2xs text-warning-subtle-fg">
+          Quedan {{ formatoMoneda(stats.ganancia.ingresos - stats.ganancia.ingresosConCosto) }} por
+          fuera: {{ stats.ganancia.unidadesSinCosto }} unidades de productos sin costo registrado.
+          Ponles el costo en <NuxtLink to="/panel/menu" class="underline">Menú</NuxtLink> y esta
+          cuenta pasa a ser la de todo.
+        </p>
+      </div>
+
+      <p v-else-if="stats?.ganancia.cobertura === null" class="mt-4 text-xs text-ink-subtle">
+        Todavía no hay ventas en este rango.
+      </p>
+
+      <p class="mt-4 text-2xs text-ink-subtle">
+        Es lo que queda después de pagar la mercancía. No descuenta transporte, empaques ni tu
+        tiempo.
+      </p>
+    </UiTarjeta>
 
     <div class="grid gap-5">
       <!-- La grafica que cambia decisiones: a qué horas se mueve la tienda sola. -->
@@ -181,10 +302,19 @@ const maxProducto = computed(() =>
         </UiTarjeta>
       </div>
 
-      <UiTarjeta titulo="Qué se vende" sin-relleno>
+      <!--
+        Lo que más factura no es lo que más deja.
+
+        Por eso la barra mide la GANANCIA y no los ingresos: ordenar por ingresos
+        pone arriba el panzerotti de 5.500 aunque de él queden 1.500, y esconde
+        la chocolatina de 1.500 de la que quedan 800. La cifra grande sigue
+        siendo el ingreso porque es la que ella reconoce, pero la comparación
+        visual es la que decide qué vale la pena reponer.
+      -->
+      <UiTarjeta titulo="Qué deja cada producto" sin-relleno>
         <ul class="divide-y divide-line/60">
           <li
-            v-for="p in stats?.productos ?? []"
+            v-for="p in productosPorGanancia"
             :key="p.productoId"
             class="grid gap-1.5 px-5 py-3"
           >
@@ -194,11 +324,21 @@ const maxProducto = computed(() =>
             </div>
             <div class="clay-hundido h-2 overflow-hidden rounded-full bg-sunken">
               <div
-                class="h-full rounded-full bg-primary"
-                :style="{ width: `${((p.ingresos / maxProducto) * 100).toFixed(1)}%` }"
+                class="h-full rounded-full"
+                :class="p.ganancia >= 0 ? 'bg-success' : 'bg-danger'"
+                :style="{ width: `${((Math.abs(p.ganancia) / maxGanancia) * 100).toFixed(1)}%` }"
               />
             </div>
-            <p class="tabular text-2xs text-ink-subtle">{{ p.unidades }} unidades</p>
+            <p class="tabular text-2xs text-ink-subtle">
+              {{ p.unidades }} unidades
+              <template v-if="p.margen != null">
+                · deja {{ formatoMoneda(p.ganancia) }} ({{ porcentaje.format(p.margen) }})
+              </template>
+              <span v-else class="text-warning-subtle-fg">· sin costo registrado</span>
+              <span v-if="p.margen != null && p.unidadesSinCosto > 0" class="text-warning-subtle-fg">
+                · {{ p.unidadesSinCosto }} sin costo
+              </span>
+            </p>
           </li>
           <li v-if="!stats?.productos.length" class="py-8 text-center text-sm text-ink-muted">
             Todavía no hay ventas en este rango.

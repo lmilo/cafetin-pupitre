@@ -44,7 +44,8 @@ export async function sembrarMinimo() {
   const lista = await db
     .insert(productos)
     .values([
-      { nombre: 'Brownie', emoji: '🍫', precio: 3000, categoria: 'Dulce', orden: 1 },
+      { nombre: 'Brownie', emoji: '🍫', precio: 3000, costo: 1800, categoria: 'Dulce', orden: 1 },
+      // Sin costo a proposito: es el caso que hace parcial la ganancia.
       { nombre: 'Gaseosa', emoji: '🥤', precio: 3000, categoria: 'Bebida', orden: 2 },
       { nombre: 'Retirado', emoji: '👻', precio: 1000, orden: 3, activo: false }
     ])

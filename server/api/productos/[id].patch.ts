@@ -24,6 +24,7 @@ export default defineEventHandler(async (event) => {
       ...(datos.descripcion !== undefined && { descripcion: datos.descripcion }),
       ...(datos.emoji !== undefined && { emoji: datos.emoji }),
       ...(datos.precio !== undefined && { precio: datos.precio }),
+      ...(datos.costo !== undefined && { costo: datos.costo }),
       ...(datos.categoria !== undefined && { categoria: datos.categoria }),
       ...(datos.orden !== undefined && { orden: datos.orden }),
       ...(datos.activo !== undefined && { activo: datos.activo })

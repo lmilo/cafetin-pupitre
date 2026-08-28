@@ -26,6 +26,7 @@ export default defineEventHandler(async (event) => {
       descripcion: datos.descripcion ?? null,
       emoji: datos.emoji ?? null,
       precio: datos.precio,
+      costo: datos.costo ?? null,
       categoria: datos.categoria ?? null,
       orden,
       activo: datos.activo ?? true

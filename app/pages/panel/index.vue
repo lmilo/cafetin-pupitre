@@ -48,11 +48,23 @@ const porcentaje = new Intl.NumberFormat('es-CO', { style: 'percent', maximumFra
         :anterior="stats?.resumen.ventasAnterior"
       />
       <PanelKpi
-        etiqueta="Ticket promedio"
-        :valor="formatoMoneda(stats?.resumen.ticketPromedio ?? 0)"
-        :actual="stats?.resumen.ticketPromedio"
-        :anterior="stats?.resumen.ticketPromedioAnterior"
-      />
+        etiqueta="Te queda"
+        :valor="formatoMoneda(stats?.ganancia.ganancia ?? 0)"
+        :actual="stats?.ganancia.ganancia"
+        :anterior="stats?.ganancia.gananciaAnterior"
+      >
+        <!-- Si la cobertura no es completa se dice aquí mismo. Un "te queda" que
+             ignora la mitad de lo vendido es peor que no mostrarlo. -->
+        <p
+          v-if="stats?.ganancia.cobertura != null && stats.ganancia.cobertura < 0.999"
+          class="mt-1 text-xs text-warning-subtle-fg"
+        >
+          Parcial: falta costo
+        </p>
+        <p v-else-if="stats?.ganancia.margen != null" class="tabular mt-1 text-xs text-ink-subtle">
+          {{ porcentaje.format(stats.ganancia.margen) }} de margen
+        </p>
+      </PanelKpi>
       <PanelKpi
         etiqueta="Por verificar"
         :valor="formatoMoneda(stats?.resumen.porVerificar.monto ?? 0)"

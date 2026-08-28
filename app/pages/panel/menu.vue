@@ -11,6 +11,7 @@ interface Producto {
   descripcion: string | null
   emoji: string | null
   precio: number
+  costo: number | null
   categoria: string | null
   orden: number
   activo: boolean
@@ -34,6 +35,16 @@ const { data: cats, refresh: refrescarCats } = await useFetch<Categoria[]>('/api
  * cinco veces, una por bebida caliente, sería repetir lo mismo cinco veces y
  * dejar cinco sitios donde se puede desincronizar.
  */
+const porcentaje = new Intl.NumberFormat('es-CO', { style: 'percent', maximumFractionDigits: 0 })
+
+/** El margen mientras se escribe: ver la resta evita guardar un costo tecleado mal. */
+const margenFormulario = computed(() => {
+  const precio = Number(formulario.precio.replace(/\D/g, ''))
+  if (formulario.costo.trim() === '' || !precio) return null
+  const costo = Number(formulario.costo.replace(/\D/g, ''))
+  return (precio - costo) / precio
+})
+
 const catAbierta = ref<string | null>(null)
 const catForm = reactive({ descripcion: '', orden: 0 })
 
@@ -69,12 +80,12 @@ const trabajando = ref(false)
 const editando = ref<Producto | null>(null)
 const creando = ref(false)
 
-const formulario = reactive({ nombre: '', descripcion: '', emoji: '', precio: '', categoria: '' })
+const formulario = reactive({ nombre: '', descripcion: '', emoji: '', precio: '', costo: '', categoria: '' })
 
 function abrirNuevo() {
   creando.value = true
   editando.value = null
-  Object.assign(formulario, { nombre: '', descripcion: '', emoji: '', precio: '', categoria: '' })
+  Object.assign(formulario, { nombre: '', descripcion: '', emoji: '', precio: '', costo: '', categoria: '' })
 }
 
 function abrirEdicion(p: Producto) {
@@ -85,6 +96,7 @@ function abrirEdicion(p: Producto) {
     descripcion: p.descripcion ?? '',
     emoji: p.emoji ?? '',
     precio: String(p.precio),
+    costo: p.costo == null ? '' : String(p.costo),
     categoria: p.categoria ?? ''
   })
 }
@@ -106,6 +118,10 @@ async function guardar() {
     // El campo es de texto para poder escribir "3.000" o "3000"; al servidor va
     // un entero, que es lo unico que el esquema acepta.
     precio: Number(formulario.precio.replace(/\D/g, '')),
+    // Vacío es null, no cero: "no sé cuánto me cuesta" y "me cuesta cero" son
+    // cosas distintas, y confundirlas convertiría un dato faltante en un margen
+    // del 100 %.
+    costo: formulario.costo.trim() === '' ? null : Number(formulario.costo.replace(/\D/g, '')),
     categoria: formulario.categoria || null
   }
   try {
@@ -223,13 +239,28 @@ async function mover(indice: number, direccion: -1 | 1) {
 
         <div class="grid grid-cols-2 gap-3">
           <div class="grid gap-1.5">
-            <label for="precio" class="text-xs font-semibold text-ink-muted">Precio</label>
+            <label for="precio" class="text-xs font-semibold text-ink-muted">Precio de venta</label>
             <UiEntrada id="precio" v-model="formulario.precio" inputmode="numeric" placeholder="3000" />
           </div>
           <div class="grid gap-1.5">
-            <label for="categoria" class="text-xs font-semibold text-ink-muted">Categoría</label>
-            <UiEntrada id="categoria" v-model="formulario.categoria" placeholder="Dulce" />
+            <label for="costo" class="text-xs font-semibold text-ink-muted">
+              Te cuesta <span class="font-normal text-ink-subtle">(opcional)</span>
+            </label>
+            <UiEntrada id="costo" v-model="formulario.costo" inputmode="numeric" placeholder="2200" />
           </div>
+        </div>
+
+        <p v-if="margenFormulario !== null" class="tabular -mt-1 text-2xs" :class="margenFormulario >= 0 ? 'text-success' : 'text-danger'">
+          Ganas {{ formatoMoneda(Number(formulario.precio.replace(/\D/g, '')) - Number(formulario.costo.replace(/\D/g, ''))) }}
+          por unidad ({{ porcentaje.format(margenFormulario) }} de margen)
+        </p>
+        <p v-else class="-mt-1 text-2xs text-ink-subtle">
+          Sin el costo, este producto no entra en el cálculo de ganancias.
+        </p>
+
+        <div class="grid gap-1.5">
+          <label for="categoria" class="text-xs font-semibold text-ink-muted">Categoría</label>
+          <UiEntrada id="categoria" v-model="formulario.categoria" placeholder="Dulce" />
         </div>
 
         <div class="flex gap-2">
@@ -321,6 +352,13 @@ async function mover(indice: number, direccion: -1 | 1) {
           </p>
           <p class="tabular text-xs text-ink-muted">
             {{ formatoMoneda(p.precio) }}
+            <template v-if="p.costo != null">
+              · te cuesta {{ formatoMoneda(p.costo) }}
+              <span :class="p.precio - p.costo >= 0 ? 'text-success' : 'text-danger'">
+                (+{{ formatoMoneda(p.precio - p.costo) }})
+              </span>
+            </template>
+            <span v-else class="text-warning-subtle-fg">· sin costo</span>
             <span v-if="p.categoria"> · {{ p.categoria }}</span>
           </p>
         </div>
