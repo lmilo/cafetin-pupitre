@@ -36,6 +36,28 @@ async function guardar() {
   }
 }
 
+/* ─────────────────────────── Contraseña ─────────────────────────── */
+
+const clave = reactive({ claveActual: '', claveNueva: '', claveRepetida: '' })
+const cambiandoClave = ref(false)
+const errorClave = ref('')
+
+async function cambiarClave() {
+  if (cambiandoClave.value) return
+  cambiandoClave.value = true
+  errorClave.value = ''
+  try {
+    await $fetch('/api/auth/clave', { method: 'PATCH', body: { ...clave } })
+    // El servidor cierra la sesión al cambiar la clave: todas las sesiones
+    // abiertas mueren, incluida esta. Volver a entrar es la confirmación.
+    await navigateTo('/entrar?clave=cambiada')
+  } catch (e) {
+    errorClave.value = mensajeError(e)
+  } finally {
+    cambiandoClave.value = false
+  }
+}
+
 /**
  * El QR se pide una sola vez y se inyecta como SVG en la hoja imprimible.
  *
@@ -130,6 +152,65 @@ function imprimir() {
                 Guardado ✓
               </span>
             </div>
+          </form>
+        </UiTarjeta>
+
+        <UiTarjeta titulo="Contraseña">
+          <form class="grid gap-4" @submit.prevent="cambiarClave">
+            <div class="grid gap-1.5">
+              <label for="clave-actual" class="text-xs font-semibold text-ink-muted">
+                Contraseña actual
+              </label>
+              <UiEntrada
+                id="clave-actual"
+                v-model="clave.claveActual"
+                type="password"
+                autocomplete="current-password"
+              />
+            </div>
+
+            <div class="grid gap-1.5">
+              <label for="clave-nueva" class="text-xs font-semibold text-ink-muted">
+                Contraseña nueva
+              </label>
+              <UiEntrada
+                id="clave-nueva"
+                v-model="clave.claveNueva"
+                type="password"
+                autocomplete="new-password"
+              />
+              <p class="text-2xs text-ink-subtle">
+                Mínimo 8 caracteres. Larga se recuerda mejor y es más difícil de adivinar que una
+                corta con símbolos.
+              </p>
+            </div>
+
+            <div class="grid gap-1.5">
+              <label for="clave-repetida" class="text-xs font-semibold text-ink-muted">
+                Repite la nueva
+              </label>
+              <UiEntrada
+                id="clave-repetida"
+                v-model="clave.claveRepetida"
+                type="password"
+                autocomplete="new-password"
+              />
+            </div>
+
+            <p
+              v-if="errorClave"
+              class="rounded-(--radius) bg-danger-subtle px-3.5 py-2.5 text-xs font-semibold text-danger-subtle-fg"
+              role="alert"
+            >
+              {{ errorClave }}
+            </p>
+
+            <p class="text-2xs text-ink-subtle">
+              Al cambiarla se cierran todas las sesiones, también la de este dispositivo. Vas a
+              tener que entrar otra vez.
+            </p>
+
+            <UiBoton type="submit" :cargando="cambiandoClave">Cambiar contraseña</UiBoton>
           </form>
         </UiTarjeta>
       </div>

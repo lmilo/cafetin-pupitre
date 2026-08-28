@@ -10,6 +10,8 @@ declare module '#auth-utils' {
     id: number
     nombre: string
     email: string
+    /** Generación de la sesión: sube con cada cambio de contraseña. */
+    versionSesion: number
   }
 }
 

@@ -184,3 +184,24 @@ export const loginEntrada = z.object({
   email: z.string().trim().toLowerCase().email('Ese correo no parece válido'),
   clave: z.string().min(1, 'Escribe la contraseña')
 })
+
+/**
+ * Mínimo 8 caracteres, sin exigir símbolos ni mayúsculas.
+ *
+ * Las reglas de composición empujan a la gente a "Clave123!" y a apuntarla en
+ * un papel; la longitud es lo que de verdad cuesta adivinar. Y el freno de
+ * intentos hace el resto del trabajo.
+ */
+export const cambiarClaveEntrada = z
+  .object({
+    claveActual: z.string().min(1, 'Escribe tu contraseña actual'),
+    claveNueva: z
+      .string()
+      .min(8, 'La contraseña nueva necesita al menos 8 caracteres')
+      .max(200),
+    claveRepetida: z.string()
+  })
+  .refine((d) => d.claveNueva === d.claveRepetida, {
+    message: 'Las dos contraseñas nuevas no coinciden',
+    path: ['claveRepetida']
+  })

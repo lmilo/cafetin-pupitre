@@ -229,6 +229,20 @@ export const usuarios = pgTable('usuarios', {
   email: varchar('email', { length: 160 }).notNull().unique(),
   nombre: varchar('nombre', { length: 60 }).notNull(),
   hashClave: text('hash_clave').notNull(),
+  /**
+   * Sube cada vez que cambia la contraseña, y con eso mueren todas las sesiones
+   * abiertas.
+   *
+   * La cookie de sesion va sellada con `NUXT_SESSION_PASSWORD`, no con la clave
+   * de la persona: sin este contador, cambiar la contraseña no echa a nadie que
+   * ya estuviera dentro, y entonces no sirve para lo unico que de verdad se
+   * pide un cambio de contraseña —cortarle el paso a quien no debia tenerla—.
+   *
+   * El precio es una consulta por peticion del panel en `exigirSesion`. Es una
+   * busqueda por llave primaria contra una tabla de una fila, en la misma region
+   * que la funcion; frente a lo que ya consulta cada pantalla, no se nota.
+   */
+  versionSesion: integer('version_sesion').notNull().default(1),
   creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow()
 })
 

@@ -1,22 +1,53 @@
 import type { H3Event } from 'h3'
 import type { ZodType } from 'zod'
+import { eq } from 'drizzle-orm'
+import { useDb } from '../db/cliente'
+import { usuarios } from '../db/esquema'
 
 export interface SesionUsuario {
   id: number
   nombre: string
   email: string
+  versionSesion: number
 }
 
 /**
- * Hay sesion o no la hay.
+ * Hay sesion, y ademas es de la generacion vigente.
  *
- * En este sistema alcanza como unica guarda: la app tiene una sola usuaria, asi
- * que no existe el concepto de "acceso a un recurso ajeno". El dia que haya dos
- * vendedoras, esta funcion es el sitio donde entra el filtro por vendedor.
+ * La cookie va sellada con `NUXT_SESSION_PASSWORD`, no con la clave de la
+ * persona, asi que una sesion abierta sobrevive a un cambio de contraseña. Eso
+ * vaciaria de sentido el cambio: quien ya estuviera dentro se queda dentro.
+ *
+ * Por eso la sesion carga la version con la que se emitio y aqui se compara con
+ * la que hay en la base. Cambiar la clave sube el contador y todas las cookies
+ * anteriores dejan de valer, esten donde esten.
+ *
+ * Cuesta una consulta por peticion del panel: una busqueda por llave primaria
+ * contra una tabla de una fila, en la misma region que la funcion. Frente a lo
+ * que ya consulta cada pantalla, no se nota.
+ *
+ * Como guarda unica alcanza: la app tiene una sola usuaria, asi que no existe
+ * el concepto de "acceso a un recurso ajeno". El dia que haya dos vendedoras,
+ * esta funcion es el sitio donde entra el filtro por vendedor.
  */
 export async function exigirSesion(event: H3Event): Promise<SesionUsuario> {
   const { user } = await requireUserSession(event)
-  return user as unknown as SesionUsuario
+  const sesion = user as unknown as SesionUsuario
+
+  const [actual] = await useDb()
+    .select({ version: usuarios.versionSesion })
+    .from(usuarios)
+    .where(eq(usuarios.id, sesion.id))
+    .limit(1)
+
+  // Sin fila es una cuenta borrada; con version distinta, una sesion de antes
+  // del ultimo cambio de clave. Los dos casos son la misma respuesta.
+  if (!actual || actual.version !== sesion.versionSesion) {
+    await clearUserSession(event)
+    throw errorApp(401, 'Tu sesión expiró. Vuelve a entrar.')
+  }
+
+  return sesion
 }
 
 /** Valida el cuerpo con Zod y devuelve un 400 legible cuando no cuadra */

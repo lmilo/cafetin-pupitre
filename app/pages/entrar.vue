@@ -51,6 +51,16 @@ async function entrar() {
       <p class="mt-1 text-sm text-ink-muted">Entra para ver tus ventas.</p>
     </div>
 
+    <!-- Viene de cambiar la contraseña: el servidor cerró la sesión a propósito,
+         así que hay que decir por qué está aquí otra vez o parece un fallo. -->
+    <p
+      v-if="ruta.query.clave === 'cambiada'"
+      class="clay mb-4 rounded-(--radius) bg-success-subtle px-4 py-3 text-center text-xs font-semibold text-success-subtle-fg"
+      role="status"
+    >
+      Contraseña cambiada. Entra con la nueva.
+    </p>
+
     <UiTarjeta>
       <form class="grid gap-4" @submit.prevent="entrar">
         <div class="grid gap-1.5">

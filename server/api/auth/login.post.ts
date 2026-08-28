@@ -30,7 +30,12 @@ export default defineEventHandler(async (event) => {
   }
 
   await setUserSession(event, {
-    user: { id: usuario.id, nombre: usuario.nombre, email: usuario.email }
+    user: {
+      id: usuario.id,
+      nombre: usuario.nombre,
+      email: usuario.email,
+      versionSesion: usuario.versionSesion
+    }
   })
 
   olvidarIntentos(event, 'login')
