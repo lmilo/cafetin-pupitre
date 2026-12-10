@@ -44,7 +44,7 @@ export default defineConfig({
           env: {
             DATABASE_URL_TEST:
               process.env.DATABASE_URL_TEST ??
-              'postgresql://cafetin-pupitre:cafetin-pupitre@localhost:5440/cafetin_pupitre_test'
+              'postgresql://cafetin_pupitre:cafetin_pupitre@localhost:5440/cafetin_pupitre_test'
           }
         },
         resolve: { alias: { '~~': raiz } }

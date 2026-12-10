@@ -6,9 +6,9 @@ services:
     container_name: cafetin-pupitre-postgres
     image: postgres:17-alpine
     environment:
-      POSTGRES_USER: cafetin-pupitre
-      POSTGRES_PASSWORD: cafetin-pupitre
-      POSTGRES_DB: cafetin-pupitre
+      POSTGRES_USER: cafetin_pupitre
+      POSTGRES_PASSWORD: cafetin_pupitre
+      POSTGRES_DB: cafetin_pupitre
     ports:
       # 5440 y no 5432: en esta maquina ya hay Postgres de otros proyectos en
       # 5433, 5435, 5436, 5437 y 5439.

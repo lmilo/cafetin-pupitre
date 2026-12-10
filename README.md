@@ -68,7 +68,7 @@ La suite de integración necesita su propia base:
 
 ```bash
 docker exec cafetin-pupitre-postgres psql -U cafetin-pupitre -c "CREATE DATABASE cafetin_pupitre_test"
-DATABASE_URL="postgresql://cafetin-pupitre:cafetin-pupitre@localhost:5440/cafetin_pupitre_test" \
+DATABASE_URL="postgresql://cafetin_pupitre:cafetin_pupitre@localhost:5440/cafetin_pupitre_test" \
   npx tsx server/db/migrar.ts
 ```
 
