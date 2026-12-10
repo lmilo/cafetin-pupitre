@@ -8,6 +8,24 @@ que le llegó y ve los números.
 - **Mara**: `/panel` — bandeja de conciliación, venta de mostrador, menú,
   estadísticas y el QR para imprimir.
 
+<p align="center"><img src="docs/catalogo-movil.png" alt="Menú en el celular" width="300"></p>
+
+> Proyecto de portafolio. La marca, el menú, los precios y la persona son
+> ficticios.
+
+<details>
+<summary>English summary</summary>
+
+QR self-service ordering for a small campus snack stand. Customers scan a code,
+build a cart and pay by mobile transfer, cash or on credit; the seller reconciles
+payments in a panel, rings up in-person sales, manages the menu (with cost and
+real profit) and sees stats. Nuxt 4 + Drizzle + Postgres, deployed as Netlify
+Functions on Neon. 100 tests (unit + API integration against a real Postgres),
+a WCAG contrast checker for every colour pair on screen, and CI on GitHub
+Actions. Spanish UI.
+
+</details>
+
 ## El problema que resuelve
 
 Mara atiende cuando no tiene clase. El resto del tiempo la tienda queda sola y
@@ -163,3 +181,14 @@ Variables de entorno en producción:
 
 Las migraciones se corren a mano antes de desplegar (`pnpm db:migrar`), no en el
 arranque: en funciones serverless eso correría en cada arranque en frío.
+
+## Estado
+
+Funciona de punta a punta: pedido, conciliación, venta de mostrador, fiado,
+menú con costos y estadísticas. `typecheck`, `build`, `verificar:paleta` y los
+100 tests pasan en CI. Lo que no hay: pasarela de pago (la conciliación es
+manual a propósito), notificaciones push y multi-tienda.
+
+## Licencia
+
+MIT.
