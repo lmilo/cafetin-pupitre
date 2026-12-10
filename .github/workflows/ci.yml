@@ -22,6 +22,9 @@ jobs:
           --health-interval 5s
           --health-retries 10
     env:
+      # Valores solo para CI: la sesion exige 32+ caracteres y no hay .env.
+      NUXT_SESSION_PASSWORD: ci-only-session-password-0123456789abcdef
+      NUXT_SAL_IP: ci-only-salt
       DATABASE_URL_TEST: postgresql://cafetin_pupitre:cafetin_pupitre@localhost:5440/cafetin_pupitre_test
     steps:
       - uses: actions/checkout@v4
