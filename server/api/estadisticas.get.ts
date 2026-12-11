@@ -33,6 +33,7 @@ import { ZONA, diasEntre, finDiaBogota, inicioDiaBogota, sumarDias } from '../..
  * `sql.raw` con un valor interpolado seria una puerta de inyeccion si viniera
  * de fuera. `ZONA` es una constante del modulo que nadie puede influir.
  */
+// Seguro: ZONA es una constante del módulo ('America/Bogota'); ninguna entrada del usuario llega aquí.
 const ZONA_SQL = sql.raw(`'${ZONA}'`)
 const local = sql`timezone(${ZONA_SQL}, ${pedidos.creadoEn})`
 
